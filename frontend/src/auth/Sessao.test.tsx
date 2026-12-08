@@ -19,6 +19,16 @@ const usuario = () =>
 /** O redirecionamento real só resolve se a página voltar do cache do navegador. */
 const semFim = () => new Promise<never>(() => undefined)
 
+/** Aceita o pedido e só termina quando quem pediu desiste. */
+const semResposta: typeof fetch = (_, opcoes) =>
+  new Promise((_ok, falhar) => {
+    opcoes?.signal?.addEventListener('abort', () => {
+      falhar(new DOMException('abortado', 'AbortError'))
+    })
+  })
+
+type Falha = { token?: typeof fetch; resposta?: string }
+
 function gestorFalso() {
   const gestor = new UserManager({ ...configuracaoOidc(), automaticSilentRenew: false })
   const entrar = vi.spyOn(gestor, 'signinRedirect').mockImplementation(semFim)
@@ -122,6 +132,19 @@ describe('sem sessão', () => {
     recarregar.mockRestore()
   })
 
+  test('Keycloak que aceita a conexão e não responde mostra o erro no tempo limite', async () => {
+    const rede = vi.fn(semResposta)
+    vi.stubGlobal('fetch', rede)
+
+    abrir(new UserManager({ ...configuracaoOidc(), requestTimeoutInSeconds: 0.01 }))
+
+    await waitFor(() => {
+      expect(telaDeErro()).toBe(MENSAGEM)
+    })
+    await assentar()
+    expect(rede).toHaveBeenCalledOnce()
+  })
+
   test('indo ao login não pisca a tela de erro', async () => {
     const { gestor } = gestorFalso()
 
@@ -222,10 +245,11 @@ describe('callback', () => {
   })
 
   /** Fluxo real da biblioteca: só a rede é falsa. Ela avisa o login antes do onSigninCallback. */
-  async function voltarDoKeycloak(estado: unknown) {
+  async function voltarDoKeycloak(estado: unknown, falha: Falha = {}) {
     const config = {
       ...configuracaoOidc(),
       automaticSilentRenew: false,
+      requestTimeoutInSeconds: 0.01,
       metadata: {
         issuer: 'http://keycloak.test/realms/teste',
         authorization_endpoint: 'http://keycloak.test/auth',
@@ -238,18 +262,53 @@ describe('callback', () => {
     })
     const parte = (valor: object) => btoa(JSON.stringify(valor)).replaceAll('=', '')
     const idToken = `${parte({ alg: 'RS256' })}.${parte({ sub: '1' })}.assinatura`
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>((url) => {
-        const corpo = new Request(url).url.endsWith('/token')
-          ? { access_token: 'a', token_type: 'Bearer', expires_in: 300, id_token: idToken }
-          : { nome: 'Maria Souza' }
-        return Promise.resolve(Response.json(corpo))
-      }),
-    )
-    window.history.replaceState(null, '', `/callback?code=abc&state=${pedido.state.id}`)
-    return new UserManager(config)
+    const rede = vi.fn<typeof fetch>((url, opcoes) => {
+      if (!(url as string).endsWith('/token')) {
+        return Promise.resolve(Response.json({ nome: 'Maria Souza' }))
+      }
+      const corpo = { access_token: 'a', token_type: 'Bearer', expires_in: 300, id_token: idToken }
+      return falha.token?.(url, opcoes) ?? Promise.resolve(Response.json(corpo))
+    })
+    vi.stubGlobal('fetch', rede)
+    const resposta = falha.resposta ?? 'code=abc'
+    window.history.replaceState(null, '', `/callback?${resposta}&state=${pedido.state.id}`)
+    return Object.assign(new UserManager(config), { rede })
   }
+
+  test.each<[string, Falha]>([
+    ['rede no /token', { token: () => Promise.reject(new TypeError('Failed to fetch')) }],
+    ['503 no /token', { token: () => Promise.resolve(new Response('', { status: 503 })) }],
+    [
+      'recusa do /token',
+      { token: () => Promise.resolve(Response.json({ error: 'invalid_grant' }, { status: 400 })) },
+    ],
+    ['/token sem resposta', { token: semResposta }],
+    ['erro devolvido pelo Keycloak', { resposta: 'error=temporarily_unavailable' }],
+  ])('%s mostra a tela de erro, sem novo login', async (_, falha) => {
+    const gestor = await voltarDoKeycloak({ voltarPara: '/alertas' }, falha)
+    const entrar = vi.spyOn(gestor, 'signinRedirect').mockImplementation(semFim)
+
+    abrir(gestor, '/callback')
+
+    await waitFor(() => {
+      expect(telaDeErro()).toBe(MENSAGEM)
+    })
+    await assentar()
+    expect(entrar).not.toHaveBeenCalled()
+    expect(nome()).toBeUndefined()
+    expect(gestor.rede.mock.calls.length).toBeLessThanOrEqual(1)
+  })
+
+  test('callback sem state começa um login novo, uma vez', async () => {
+    window.history.replaceState(null, '', '/callback?code=abc')
+    const { gestor, entrar } = gestorFalso()
+
+    abrir(gestor, '/callback')
+    await assentar()
+
+    expect(entrar).toHaveBeenCalledOnce()
+    expect(telaDeErro()).toBeUndefined()
+  })
 
   test.each([
     [{ voltarPara: '/meteorologia' }, '/meteorologia'],

@@ -13,6 +13,8 @@ export function configuracaoOidc(): UserManagerSettings {
     post_logout_redirect_uri: `${window.location.origin}/`,
     response_type: 'code',
     scope: 'openid profile',
+    // Vale para os metadados e o /token: Keycloak que não responde vira a tela de erro (D27).
+    requestTimeoutInSeconds: 10,
     // O padrão guardaria o token no sessionStorage.
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     // Só o state e o verificador do PKCE, durante o redirecionamento. O padrão é o localStorage.

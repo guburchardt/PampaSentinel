@@ -46,6 +46,10 @@ describe('configuração do OIDC (D21)', () => {
     expect(localStorage).toHaveLength(0)
   })
 
+  test('desiste do Keycloak que não responde (D27)', () => {
+    expect(configuracaoOidc().requestTimeoutInSeconds).toBe(10)
+  })
+
   test('volta do logout para a raiz do app', () => {
     expect(configuracaoOidc().post_logout_redirect_uri).toBe(`${window.location.origin}/`)
   })

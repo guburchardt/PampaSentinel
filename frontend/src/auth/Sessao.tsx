@@ -8,6 +8,12 @@ import { ABAS } from '../components/abas'
 import { ErroDeLogin } from './ErroDeLogin'
 import { CAMINHO_CALLBACK } from './oidc'
 
+/**
+ * Mensagem do oidc-client-ts 3.5.0 para um state que este navegador não guardou (readSigninResponseState).
+ * A biblioteca não dá um tipo próprio; o teste com ela de verdade quebra se o texto mudar.
+ */
+const STATE_DESCONHECIDO = 'No matching state found in storage'
+
 type Conta = { nome: string; sair: () => void }
 type Filhos = (conta: Conta) => ReactNode
 
@@ -44,8 +50,10 @@ function Guarda({ children }: { children: Filhos }) {
 
   // activeNavigator: durante o Sair o usuário já saiu da memória e não se entra de novo.
   const semSessao = !isLoading && !isAuthenticated && !activeNavigator
-  // Falha ao redirecionar não se repete; callback recusado começa um login novo (D21).
-  const falhou = error !== undefined && error.source !== 'signinCallback'
+  // Só state desconhecido começa um login novo. Rede, tempo limite ou erro do Keycloak mostram a tela:
+  // tentar sozinho de novo viraria laço (D27). Callback sem state nem chega a ser processado.
+  const stateVelho = error?.source === 'signinCallback' && error.message === STATE_DESCONHECIDO
+  const falhou = error !== undefined && !stateVelho
   const deveEntrar = semSessao && !falhou
 
   const entrar = useEffectEvent(() => void auth.signinRedirect({ state: { voltarPara: pathname } }))
