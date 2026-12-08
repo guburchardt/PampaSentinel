@@ -1,0 +1,238 @@
+# Roadmap do protótipo
+
+Este arquivo é **insumo, não SPEC**. A SPEC de cada rodada é escrita pelo Maestro com o Analista, na nota SPEC, a
+partir daqui, e a aprovação segue o fluxo descrito no `AGENTS.md`. Os critérios abaixo são rascunho: a SPEC pode
+cortar, dividir ou reescrever.
+
+O título de cada rodada tem a forma `## [ ] Rodada N: título` e vira `## [x] …` no fechamento. A rotina "Ciclo"
+(`scripts/maestri-ciclo.sh`) lê esse formato para achar a próxima rodada: não mude.
+
+Leia antes: `AGENTS.md` (stack, comandos-alvo, estrutura e convenções), `docs/arquitetura.md` (o porquê de cada
+escolha) e `docs/fontes-de-dados.md` (o que foi testado em cada fonte).
+
+## O que o protótipo entrega
+
+- Login.
+- Painel de consulta dos dados, com filtros.
+- Painel de alertas que se atualiza a cada intervalo configurável.
+- Um chat por aba, com resposta em interface gerada pelo OpenUI.
+
+Abas previstas: Visão geral (mapa), Alertas, Meteorologia, Hidrologia, Ocorrências, População e vulnerabilidade.
+
+## Premissas que valem para todas as rodadas
+
+- **Os requisitos de domínio ainda não foram colhidos.** Dependem de meteorologistas, hidrólogos e geólogos. Limiares
+  de alerta, variáveis e fontes definitivas do protótipo são ilustrativos e devem ser fáceis de trocar.
+- **Dados:** API pública onde respondeu no teste de 2026-12-08, mock onde não respondeu.
+- **LLM hospedado e LangSmith Cloud** só no protótipo, por decisão do Gustavo. O requisito on-premises não é provado
+  aqui.
+- **Os comandos do `AGENTS.md` são comandos-alvo.** A rodada 1 os torna reais com esses nomes.
+- **Máquina de desenvolvimento:** 11 GB de memória disponíveis em 2026-12-08. O consumo da pilha completa não foi
+  medido; a observabilidade sobe por profile opcional.
+
+## Ordem
+
+| Rodada | Nome | Depende de |
+|---|---|---|
+| 1 | Fundação | nada |
+| 2 | Ingestão, alertas e painel | 1 |
+| 3 | Chat com OpenUI | 1 e 2 |
+| 4 | RAG híbrido com avaliação | 3 |
+
+---
+
+## [ ] Rodada 1: Fundação
+
+**Objetivo:** ter o esqueleto do sistema rodando de ponta a ponta, com login real e os gates de qualidade ativos, sem
+nenhuma regra de negócio.
+
+**Entra**
+- Scaffold de `backend/`, `frontend/`, `mocks/` e `infra/` conforme a seção Estrutura do `AGENTS.md`, com os três
+  processos (API, worker, scheduler) subindo vazios.
+- `infra/compose.yml` com Postgres (PostGIS e pgvector), RabbitMQ, Redis e Keycloak; realm do Keycloak versionado em
+  JSON e importado no boot.
+- Profile `obs` com OpenTelemetry Collector, Prometheus, Loki, Tempo e Grafana; log em JSON com `trace_id`.
+- Login de ponta a ponta: SPA com Authorization Code + PKCE, API validando o JWT, uma rota protegida e o app shell
+  com as abas vazias, no visual do `DESIGN.md`.
+- Gates do `AGENTS.md` rodando: lint, type-check, testes, `import-linter`, código morto, dependências e
+  vulnerabilidade. Health checks de vida e de prontidão.
+
+**Não entra**
+- Conector, regra de alerta, tela com dado, chat, RAG.
+- Schema de negócio além do mínimo para provar migração e RLS.
+
+**Critérios de aceite (rascunho)**
+1. `docker compose -f infra/compose.yml up -d` deixa Postgres, RabbitMQ, Redis e Keycloak saudáveis em
+   `docker compose ps`.
+2. `SELECT extname FROM pg_extension` lista `postgis` e `vector`.
+3. `curl` no health de vida devolve 200; o de prontidão devolve 200 com as dependências no ar e falha quando o
+   Postgres é parado.
+4. Rota protegida devolve 401 sem token e 200 com token emitido pelo Keycloak; um E2E no navegador faz login e vê o
+   app shell.
+5. Todos os comandos de teste, lint, type-check e build do `AGENTS.md` terminam limpos, e o `import-linter` falha
+   quando um teste injeta um import proibido.
+6. Com `--profile obs`, uma requisição à API aparece como métrica no Prometheus e como linha de log com `trace_id` no
+   Loki.
+
+**Dependências**
+- Nenhuma de rodada anterior.
+- Plataforma de CI: em aberto (o repo não tinha remoto em 2026-12-08). Os gates precisam rodar localmente de qualquer
+  forma.
+
+**Riscos**
+- Memória da máquina com todos os containers no ar (não medido).
+- Variáveis de bootstrap do Keycloak mudaram de nome na versão 26 (pattern do vault
+  `keycloak-26-bootstrap-admin-env-vars`).
+- Escopo grande para uma rodada: a SPEC pode dividir em fundação de aplicação e fundação de observabilidade.
+
+---
+
+## [ ] Rodada 2: Ingestão, alertas e painel
+
+**Objetivo:** dado real e dado falso entrando pelo mesmo caminho, virando alerta e aparecendo nos painéis.
+
+**Entra**
+- Conectores das fontes diretas (Open-Meteo previsão e vazão, INMET estações e avisos, IBGE municípios, malhas e
+  Censo) e mocks em `mocks/` para CEMADEN, S2iD e ANA, todos atrás da porta `FonteDeDados`.
+- Caminho assíncrono completo: scheduler dispara, conector grava payload bruto e outbox, RabbitMQ entrega, worker
+  normaliza de forma idempotente, com DLQ.
+- Resiliência por fonte: timeout, bulkhead, circuit breaker, retry e limite de taxa; consumidor pausa com o breaker
+  aberto.
+- Regras de alerta ilustrativas no contexto `alertas`, com abertura e encerramento por evento.
+- Painel de consulta com filtros (município, período, variável, fonte), painel de alertas com polling configurável
+  (padrão 60 s) e mapa na Visão geral. RLS por organização e município. Throttling de entrada.
+
+**Não entra**
+- Chat e RAG.
+- Limiares validados por especialista.
+- Radar, satélite e análise preditiva.
+- Atualização do painel por SSE.
+
+**Critérios de aceite (rascunho)**
+1. A suíte de contrato de cada fonte passa no mock; nas fontes diretas, a mesma suíte passa contra a fonte real quando
+   chamada com o marcador de rede.
+2. Entregar a mesma leitura duas vezes resulta em uma linha só; uma mensagem inválida termina na DLQ e a métrica da
+   DLQ sobe.
+3. Com o mock de uma fonte devolvendo erro, o breaker abre, o consumidor para de consumir e nenhuma mensagem gasta
+   entrega; ao voltar, o consumo retoma.
+4. Uma leitura acima do limiar ilustrativo abre um alerta, e o painel de alertas o mostra em até um intervalo de
+   polling, sem recarregar a página (E2E).
+5. Usuário de um município não vê dado restrito de outro, provado por teste que consulta direto no banco com o role
+   da aplicação.
+6. As consultas críticas do painel não fazem varredura sequencial nas tabelas grandes (teste por `EXPLAIN`), e a
+   métrica de atraso por fonte existe no Prometheus.
+
+**Dependências**
+- Rodada 1.
+- Skill `contrato-externo` para cada conector. Os campos de `docs/fontes-de-dados.md` são parciais.
+- Mutação nas regras de alerta, conforme a tabela de qualidade da arquitetura.
+
+**Riscos**
+- Termos do Open-Meteo: gratuito só para uso não comercial.
+- Respostas do INMET e do IBGE foram lidas truncadas; o formato completo precisa ser conferido.
+- Endpoint de valores do Censo (agregado 4714) não foi testado.
+- Volume de trabalho: a SPEC pode dividir em ingestão e alertas de um lado, painéis de outro.
+
+---
+
+## [ ] Rodada 3: Chat com OpenUI
+
+**Objetivo:** em cada aba, o usuário pergunta em português e recebe uma resposta em componentes (tabela, gráfico,
+mapa, cartão de alerta) montada pelo agente a partir dos mesmos dados do painel.
+
+**Começa por um spike.** Antes de qualquer outra tarefa, medir se o LLM hospedado escolhido gera OpenUI Lang válido
+com a biblioteca de componentes do projeto: taxa de respostas que o parser aceita, em um conjunto fixo de perguntas.
+Esse ponto não foi verificado e é o maior risco do protótipo. Taxa baixa é escalação, tratada como o `AGENTS.md`
+manda.
+
+**Entra**
+- `POST /api/chat` no FastAPI, devolvendo chunks no formato OpenAI Chat Completions em NDJSON, como o exemplo FastAPI
+  do OpenUI. O pacote `@openuidev/langchain` não é usado (motivo em `docs/arquitetura.md`, seção 14).
+- Agente LangGraph com `create_agent`, memória com `PostgresSaver`, middleware de PII e de limite de chamadas, e tools
+  tipadas que chamam os casos de uso do painel com role somente leitura.
+- Biblioteca de componentes do OpenUI: os prontos (tabela, gráficos, cartões) e os próprios (mapa e cartão de alerta),
+  com o prompt de sistema gerado pela CLI do OpenUI.
+- Um painel de chat com thread e contexto por aba, threads guardadas no backend por usuário.
+- Trace de cada conversa no LangSmith Cloud e um dataset de avaliação com perguntas de referência; semáforo de
+  concorrência na frente do LLM.
+
+**Não entra**
+- RAG sobre documentos.
+- LLM local.
+- Deep Agents e relatório longo.
+- Substituição do LangSmith por ferramenta on-premises.
+
+**Critérios de aceite (rascunho)**
+1. Relatório do spike com a taxa de OpenUI Lang válido no conjunto fixo, o comando que o reproduz e a saída.
+2. Em cada uma das 6 abas, uma pergunta de referência devolve uma resposta que o parser do OpenUI aceita e que usa ao
+   menos um componente de dado (E2E).
+3. A thread de uma aba não aparece em outra aba nem para outro usuário.
+4. O agente não consegue escrever no banco: um teste tenta uma escrita pela conexão do agente e recebe erro de
+   permissão.
+5. O dataset de avaliação roda por um comando e registra o resultado no LangSmith; a nota mínima é definida na SPEC.
+6. Com o LLM fora do ar, o chat mostra erro tratado e os painéis seguem respondendo.
+
+**Dependências**
+- Rodadas 1 e 2.
+- Provedor do LLM hospedado e chaves do LLM e do LangSmith Cloud: ações do Gustavo, registradas em
+  `PARA_GUSTAVO.md`, que também diz o que fazer se elas faltarem.
+
+**Riscos**
+- OpenUI Lang válido com o modelo escolhido (não verificado).
+- Mecanismo de tema do OpenUI para aplicar o `DESIGN.md` (não verificado).
+- O exemplo FastAPI do OpenUI usa URL da Thesys fixa no código; apontar para outro provedor é mudança de código (lido
+  no exemplo, não testado).
+- `react-ui` 0.18 precisa ser atualizado junto com `react-lang` 1.x e com o prompt do servidor (limitação declarada no
+  README).
+
+---
+
+## [ ] Rodada 4: RAG híbrido com avaliação
+
+**Objetivo:** o agente responde perguntas sobre documentos citando a fonte, e a qualidade da recuperação é medida por
+um dataset.
+
+**Entra**
+- Contexto `conhecimento`: ingestão de documento, divisão em trechos, embedding local e indexação pelo evento
+  `documento.indexar`.
+- Busca híbrida: `tsvector` em português e pgvector, fusão por Reciprocal Rank Fusion, filtro de metadados antes do
+  ranking.
+- Tool de recuperação no agente, com citação obrigatória da fonte na resposta.
+- Dataset de avaliação da recuperação e da resposta, rodando por comando.
+- Registro do resultado que decide o próximo passo: manter a busca híbrida, acrescentar reranker local ou avaliar
+  grafo (Apache AGE).
+
+**Não entra**
+- GraphRAG com extração por LLM.
+- Reranker, a menos que o dataset mostre necessidade.
+- Ingestão automática do S2iD (não tem API).
+
+**Critérios de aceite (rascunho)**
+1. Um documento enviado fica recuperável depois do processamento do evento, sem reiniciar nada.
+2. Uma pergunta com identificador exato (código de estação ou nome de município) recupera o trecho certo entre os
+   primeiros resultados, e uma pergunta parafraseada também; os dois casos estão no dataset.
+3. Toda resposta do agente baseada em documento traz a citação, e um teste falha quando ela falta.
+4. O dataset roda por um comando e imprime as métricas de recuperação; os valores mínimos são definidos na SPEC.
+5. O filtro de metadados respeita o RLS: um usuário não recupera documento restrito a outra organização.
+
+**Dependências**
+- Rodada 3.
+- Modelo de embedding local, escolhido em spike com um conjunto pequeno em português (em aberto).
+- Corpus de documentos do protótipo: em aberto. Sem API do S2iD, a origem é exportação manual ou documentos de
+  exemplo.
+
+**Riscos**
+- Trocar o modelo de embedding depois obriga a reindexar tudo.
+- Sem documentos reais e sem especialista, o dataset de avaliação pode não representar o uso.
+- Forma do contexto `conhecimento` (hexagonal completo ou enxuto) ainda não decidida.
+
+---
+
+## Fora do protótipo
+
+Registrado para não entrar por engano em nenhuma rodada:
+- LLM local e prova do requisito on-premises.
+- Substituição do LangSmith Cloud por ferramenta self-hosted (a alternativa levantada foi Langfuse com LiteLLM).
+- Análise preditiva, radar e satélite.
+- Federação do Keycloak com LDAP/AD ou gov.br.
+- Qualquer limiar ou regra validada pela equipe de domínio.
