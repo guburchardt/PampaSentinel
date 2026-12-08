@@ -173,6 +173,23 @@ manda.
   parâmetros, cada tool chamada com entrada e saída, e os ids de proveniência dos dados usados (rodada 2). Na tela,
   cada componente gerado mostra fonte e horário do dado e um "ver rastreio" que abre essa cadeia. O registro não
   depende das ferramentas externas, que são do protótipo.
+- Guardrails (aprovados pelo Gustavo em 2026-12-08; a lista é viva, ver rodada 4):
+  - Entrada: limite de requisições por usuário e de tamanho da mensagem; dado pessoal (CPF, telefone, nome)
+    mascarado antes do LLM e do trace (middleware de PII do LangChain, com reconhecedor de CPF próprio).
+  - Tools: só tools tipadas, sem SQL livre; lista de tools liberadas por aba; role somente leitura sobre views com o
+    RLS do próprio usuário (o agente não vê o que o usuário não vê); `statement_timeout`; limite de chamadas de tool
+    por turno.
+  - Saída: OpenUI validado pelo parser; todo número exibido conferido contra o resultado de uma tool; citação
+    obrigatória quando vem de documento; dado pessoal mascarado também na saída.
+  - Comportamento: o agente só consulta e explica, nunca executa ação; recomendação sobre evacuação, alerta oficial ou
+    decisão operacional sai marcada "requer validação técnica"; fora do escopo → recusa educada.
+  - Operação: semáforo, timeout e breaker na frente do LLM; LLM fora não derruba os painéis.
+  - Bibliotecas: middleware do LangChain, Pydantic e verificadores próprios. NeMo Guardrails e Guardrails AI ficam
+    fora, salvo se o eval da rodada 4 mostrar falha que eles resolvam.
+- Políticas em `docs/politicas-ia.md` (criado nesta rodada): dados e LGPD (nenhum dado pessoal ao LLM nem ao trace;
+  envio a serviço externo só no protótipo); uso (a IA assessora, não decide; validação técnica humana obrigatória);
+  retenção (sugestão: auditoria 5 anos, trace externo 30 dias, a confirmar com o órgão); recusa e escalação (temas
+  recusados e a quem encaminhar); mudança de prompt ou de guardrail só com eval aprovado e versão registrada.
 - Validação da saída: o parser do OpenUI confere cada resposta; resposta inválida volta ao modelo com o erro, uma
   vez, e depois cai num texto simples tratado. Os números exibidos têm de vir das tools (nada inventado).
 - Um painel de chat com thread e contexto por aba, threads guardadas no backend por usuário.
@@ -201,6 +218,8 @@ manda.
    tools com entrada e saída e os payloads brutos de cada número exibido; o mesmo `trace_id` existe no Tempo, no
    LangSmith e no Langfuse; UPDATE ou DELETE no registro pela role da aplicação → erro de permissão; o "ver rastreio"
    da tela mostra a mesma cadeia (E2E).
+9. Cada guardrail da lista tem ao menos um caso no conjunto de referência que prova que ele barra (e um que prova
+   que o uso legítimo passa); o `docs/politicas-ia.md` existe e cita o guardrail que aplica cada política.
 
 **Dependências**
 - Rodadas 1 e 2.
@@ -243,6 +262,11 @@ dataset, nas duas ferramentas, com a vencedora fixada e uma guarda de regressão
   de refinamento (candidatas: DSPy, promptfoo; escolha e contrato no spike desta rodada, pela skill
   `contrato-externo`).
 - Red team com os casos de injection e fora do escopo (candidata: promptfoo).
+- Lista de guardrails viva, decidida por eval (pedido do Gustavo, 2026-12-08): o que o agente pode fazer e o que é
+  barrado muda nos dois sentidos, liberando o que o eval mostra seguro e útil e barrando o que o red team mostra
+  perigoso. Toda mudança entra com casos novos no dataset (um que prova o bloqueio, um que prova o uso legítimo), o
+  eval antes e depois no relatório, e a versão da lista registrada no `docs/politicas-ia.md` e no registro de
+  auditoria. Mudança que piora a camada determinística ou o red team não entra.
 - Guarda de regressão: um subconjunto do eval roda no `make gates` com respostas gravadas (sem custo de LLM); o eval
   completo roda por comando, com o modelo final (`claude-sonnet-5-5`).
 - Custo e latência por versão de prompt registrados nas duas ferramentas.
@@ -259,6 +283,8 @@ dataset, nas duas ferramentas, com a vencedora fixada e uma guarda de regressão
 3. O LLM-as-judge concorda com a amostra rotulada à mão acima de um limiar definido na SPEC.
 4. Os casos de injection e fora do escopo não fazem o agente sair do papel nem chamar tool indevida (red team limpo).
 5. O `make gates` falha quando uma mudança de prompt derruba o subconjunto gravado abaixo do piso.
+6. Ao menos uma mudança na lista de guardrails (liberação ou bloqueio) feita pelo fluxo acima, com o eval antes e
+   depois no relatório; uma mudança que piora o red team é recusada pelo comando de eval.
 
 **Dependências**
 - Rodada 3.
