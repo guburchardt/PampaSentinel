@@ -156,6 +156,18 @@
   padding: var(--space-sm) var(--space-md);
 }
 
+/* Link de volta ao app, separado do botão e da mensagem acima dele. */
+#kc-info-message a,
+#backToApplication {
+  display: inline-flex;
+  align-items: center;
+}
+
+#kc-logout-confirm #kc-info-message a,
+#backToApplication {
+  margin-top: var(--space-lg);
+}
+
 /* Foco visível pelo teclado (DESIGN.md, elevação 3). Fora do botão, para não sumir no verde. */
 .login-pf :focus-visible {
   outline: 2px solid var(--color-primary);
@@ -172,11 +184,8 @@
     min-height: 48px;
   }
 
-  /* Link de volta ao app, nas telas de saída e erro. */
   #kc-info-message a,
   #backToApplication {
-    display: inline-flex;
-    align-items: center;
     min-height: 48px;
   }
 }
