@@ -14,6 +14,13 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       restoreMocks: true,
+      unstubGlobals: true,
+      // Valores falsos: o teste não depende do .env da raiz.
+      env: {
+        VITE_OIDC_AUTHORITY: 'http://keycloak.test/realms/teste',
+        VITE_OIDC_CLIENT_ID: 'cliente-teste',
+        VITE_API_URL: 'http://api.test',
+      },
       setupFiles: ['src/test-setup.ts'],
       // Sem isto o Vitest entrega CSS vazio, e o teste de paridade lê o tokens.css.
       css: { include: [/tokens\.css/] },

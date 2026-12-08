@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import { App } from './App'
 import { ABAS } from './components/abas'
@@ -18,10 +18,12 @@ function Rota() {
 
 const voltar = () => fireEvent.click(screen.getByTestId('voltar'))
 
+const onSair = vi.fn()
+
 function abrir(caminho: string) {
   render(
     <MemoryRouter initialEntries={[caminho]}>
-      <App />
+      <App nomeUsuario="Maria Souza" onSair={onSair} />
       <Rota />
     </MemoryRouter>,
   )
@@ -63,8 +65,11 @@ describe('barra superior', () => {
 
     const barra = screen.getByRole('banner')
     expect(barra.textContent).toContain('PampaSentinel')
-    expect(barra.textContent).toContain('Usuário de exemplo')
-    expect(screen.getByRole('button', { name: 'Sair' })).toBeTruthy()
+    expect(barra.textContent).toContain('Maria Souza')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sair' }))
+
+    expect(onSair).toHaveBeenCalledOnce()
   })
 })
 

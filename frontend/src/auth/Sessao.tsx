@@ -1,0 +1,78 @@
+import type { User, UserManager } from 'oidc-client-ts'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { AuthProvider, useAuth } from 'react-oidc-context'
+import { matchPath, useLocation, useNavigate } from 'react-router'
+
+import { buscarNome } from '../api/cliente'
+import { ABAS } from '../components/abas'
+import { CAMINHO_CALLBACK } from './oidc'
+
+type Conta = { nome: string; sair: () => void }
+type Filhos = (conta: Conta) => ReactNode
+
+/** Aba pedida antes do login. Só rota conhecida: o valor volta de fora da memória do app. */
+function destino(estado: unknown): string {
+  const pedido = (estado as { voltarPara?: unknown } | undefined)?.voltarPara
+  const aba = ABAS.find(({ rota }) => typeof pedido === 'string' && matchPath(rota, pedido))
+  return (aba ?? ABAS[0]).rota
+}
+
+/** Nome pelo GET /api/me. Se a API falhar, o app fica sem nome: novo login viraria laço. */
+function useNome(token: string | undefined): string {
+  const [nome, setNome] = useState('')
+
+  useEffect(() => {
+    if (!token) return undefined
+    const cancelamento = new AbortController()
+    buscarNome(token, cancelamento.signal).then(setNome, (erro: unknown) => {
+      if (!cancelamento.signal.aborted) console.error('Nome do usuário indisponível:', erro)
+    })
+    return () => {
+      cancelamento.abort()
+    }
+  }, [token])
+
+  return nome
+}
+
+function Guarda({ children }: { children: Filhos }) {
+  const auth = useAuth()
+  const { isLoading, isAuthenticated, activeNavigator, error } = auth
+  const { pathname } = useLocation()
+  const nome = useNome(isAuthenticated ? auth.user?.access_token : undefined)
+
+  // activeNavigator: durante o Sair o usuário já saiu da memória e não se entra de novo.
+  // Falha ao redirecionar não se repete; callback recusado começa um login novo (D21).
+  const deveEntrar =
+    !isLoading &&
+    !isAuthenticated &&
+    !activeNavigator &&
+    (!error || error.source === 'signinCallback')
+
+  const entrar = useEffectEvent(() => void auth.signinRedirect({ state: { voltarPara: pathname } }))
+
+  useEffect(() => {
+    if (deveEntrar) entrar()
+  }, [deveEntrar])
+
+  // A biblioteca marca o login antes do onSigninCallback: montar o app ainda no /callback faria
+  // a rota curinga redirecionar por cima da aba pedida.
+  if (!isAuthenticated || matchPath(CAMINHO_CALLBACK, pathname)) return null
+  return children({ nome, sair: () => void auth.signoutRedirect() })
+}
+
+/** Só mostra o app com sessão; sem ela, leva ao login do Keycloak. */
+export function Sessao({ gestor, children }: { gestor: UserManager; children: Filhos }) {
+  const navegar = useNavigate()
+
+  return (
+    <AuthProvider
+      userManager={gestor}
+      onSigninCallback={(usuario: User | undefined) =>
+        navegar(destino(usuario?.state), { replace: true })
+      }
+    >
+      <Guarda>{children}</Guarda>
+    </AuthProvider>
+  )
+}

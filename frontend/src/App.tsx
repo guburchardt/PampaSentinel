@@ -4,14 +4,10 @@ import { ABAS } from './components/abas'
 import { AppShell } from './components/AppShell'
 import { PaginaVazia } from './pages/PaginaVazia'
 
-// Provisório até o login (R1-B3): o nome virá de /api/me e o Sair encerrará a sessão.
-const NOME_PROVISORIO = 'Usuário de exemplo'
-const sairProvisorio = () => undefined
-
-export function App() {
+export function App({ nomeUsuario, onSair }: { nomeUsuario: string; onSair: () => void }) {
   return (
     <Routes>
-      <Route element={<AppShell nomeUsuario={NOME_PROVISORIO} onSair={sairProvisorio} />}>
+      <Route element={<AppShell nomeUsuario={nomeUsuario} onSair={onSair} />}>
         {ABAS.map(({ rota, rotulo }) => (
           <Route key={rota} path={rota} element={<PaginaVazia titulo={rotulo} />} />
         ))}
