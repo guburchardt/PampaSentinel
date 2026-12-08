@@ -111,7 +111,9 @@ test('senha errada fica no Keycloak, em pt-BR e no tema do app (P-4, CA-10)', as
   // Uma só por execução: o realm tem proteção de força bruta.
   await enviarSenha(page, 'senha-errada-do-e2e')
 
-  await expect(page.getByText('Nome de usuário ou senha inválida.')).toBeVisible()
+  await expect(
+    page.getByText('Nome de usuário ou senha inválidos. Depois de 5 tentativas erradas, o acesso fica bloqueado por alguns minutos.'),
+  ).toBeVisible()
   expect(new URL(page.url()).origin).toBe(KEYCLOAK)
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
   await expect(page.locator('#kc-header-wrapper')).toHaveText('PampaSentinel')
