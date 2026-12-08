@@ -1,0 +1,3 @@
+# Regras padrão do gitleaks. Exceção: uma por achado, com id, motivo e data (D20), citada para a Segurança.
+[extend]
+useDefault = true

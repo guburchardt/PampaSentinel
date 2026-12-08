@@ -12,11 +12,11 @@ CLAUDE.local.md
 *.keystore
 
 # derivados
-node_modules/
+node_modules
 dist/
 __pycache__/
 *.pyc
-.venv/
+.venv
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
