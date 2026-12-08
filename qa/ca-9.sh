@@ -5,13 +5,21 @@ source "$(dirname "$0")/_lib.sh"
 
 TMP_DIR="$(mktemp -d)"
 API_PID=""
+API_PORT="${CA9_API_PORT:-8040}"
+API_URL="http://localhost:${API_PORT}"
 
 cleanup() {
-  if [[ -n "$API_PID" ]] && kill -0 "$API_PID" 2>/dev/null; then
+  local rc=$?
+  if [[ -n "$API_PID" ]]; then
     kill -TERM "$API_PID" 2>/dev/null || true
     wait "$API_PID" 2>/dev/null || true
+    if ! wait_port_free "$API_PORT" 10; then
+      printf '[FAIL] CA9-EX1: API segue na porta %s depois do cleanup (pid %s)\n' "$API_PORT" "$(port_pid "$API_PORT")" >&2
+      rc=1
+    fi
   fi
   rm -rf "$TMP_DIR"
+  exit "$rc"
 }
 trap cleanup EXIT
 
@@ -46,17 +54,17 @@ check_obs_port loki 3100 3140
 check_obs_port tempo 3200 3240
 check_obs_port grafana 3000 3040
 
-if [[ -n "$(port_pid 8040)" ]]; then
-  fail CA9-EX1 "porta 8040 já está ocupada; pare a API antes de rodar CA-9 para capturar o stdout completo"
+if [[ -n "$(port_pid "$API_PORT")" ]]; then
+  fail CA9-EX1 "porta $API_PORT já está ocupada; libere-a ou use CA9_API_PORT (o script precisa do stdout da API)"
 fi
 
 (cd "$ROOT_DIR/backend" && uv sync --quiet) || fail CA9-EX1 "uv sync falhou"
 
 LOG_API="$TMP_DIR/api.log"
-# Gate 2: medição do CA-9 roda sem --reload
-(cd "$ROOT_DIR/backend" && OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4348" uv run uvicorn app.main:app --port 8040 >"$LOG_API" 2>&1) &
+# Gate 2: medição do CA-9 roda sem --reload. O exec faz $! ser o uv, que repassa o sinal ao uvicorn.
+(cd "$ROOT_DIR/backend" && OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4348" exec uv run uvicorn app.main:app --port "$API_PORT" >"$LOG_API" 2>&1) &
 API_PID=$!
-wait_http_200 "http://localhost:8040/health/live" 20 || fail CA9-EX1 "API não subiu na porta 8040"
+wait_http_200 "$API_URL/health/live" 20 || fail CA9-EX1 "API não subiu na porta $API_PORT"
 
 TOKEN_DEV="$(python3 "$ROOT_DIR/scripts/token-dev.py")" || fail CA9-EX1 "token-dev.py falhou"
 TOKEN_BAD="$(python3 -c 'import sys; t=sys.argv[1]; print(t[:-1]+("A" if t[-1]!="A" else "B"))' "$TOKEN_DEV")"
@@ -65,14 +73,14 @@ TOKEN_MALFORMADO="$(printf '%s.%s.%s' 'cabecalho' 'carga' 'assinatura')"
 get_me_status() {
   local tok="$1"
   local hdr="Authorization: Bearer ${tok}"
-  curl -s -o /dev/null -w '%{http_code}' -H "$hdr" http://localhost:8040/api/me
+  curl -s -o /dev/null -w '%{http_code}' -H "$hdr" "$API_URL/api/me"
 }
 
 # Requisições positivas e adversariais
 C200="$(get_me_status "$TOKEN_DEV")"
 [[ "$C200" == "200" ]] || fail CA9-EX1 "GET /api/me com token válido retornou $C200"
 
-CLIVE="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8040/health/live)"
+CLIVE="$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/health/live")"
 [[ "$CLIVE" == "200" ]] || fail CA9-EX1 "GET /health/live retornou $CLIVE"
 
 C401_1="$(get_me_status "$TOKEN_BAD")"
@@ -82,7 +90,7 @@ C401_2="$(get_me_status "$TOKEN_MALFORMADO")"
 [[ "$C401_2" == "401" ]] || fail CA9-ADV1 "token malformado retornou $C401_2"
 
 RAW_ID="rota-crua-ca9-99999"
-C404="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8040/api/me/${RAW_ID}")"
+C404="$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/api/me/${RAW_ID}")"
 [[ "$C404" == "404" ]] || fail CA9-ADV2 "GET /api/me/${RAW_ID} retornou $C404"
 
 # Pequena espera para flush de logs locais
@@ -115,6 +123,9 @@ fi
 pass CA9-EX1 "logs JSON com trace_id 32-hex e zero vazamento de token/authorization/usuário"
 
 # CA9-EX2: em até 60s, métrica no Prometheus, linha no Loki e trace_id no Tempo
+# Só vale o trace_id do /api/me 200 desta execução: o Loki guarda as linhas das anteriores.
+TRACE_EXEC="$(jq -rs '[.[] | select(.event == "http_requisicao" and .rota == "/api/me" and .status == 200) | .trace_id] | first // empty' "$LOG_API")"
+[[ -n "$TRACE_EXEC" ]] || fail CA9-EX2 "api.log sem linha http_requisicao 200 de /api/me"
 PROM_OK=0
 LOKI_TRACE_ID=""
 TEMPO_OK=0
@@ -138,13 +149,14 @@ for _ in $(seq 1 30); do
 
   if [[ -z "$LOKI_TRACE_ID" ]]; then
     LOKI_JSON="$(curl -sf --get \
-      --data-urlencode 'query={service_name="pampasentinel-api"} |= "/api/me"' \
+      --data-urlencode "query={service_name=\"pampasentinel-api\"} |= \"$TRACE_EXEC\"" \
       --data-urlencode "start=$NS_START" \
       --data-urlencode "end=$NS_END" \
       "http://localhost:3140/loki/api/v1/query_range" || true)"
     if [[ -n "$LOKI_JSON" ]]; then
-      LOKI_TRACE_ID="$(printf '%s' "$LOKI_JSON" | jq -r '
-        [.data.result[].values[][1] | (try fromjson catch empty) | select(.rota == "/api/me") | .trace_id] | first // empty
+      LOKI_TRACE_ID="$(printf '%s' "$LOKI_JSON" | jq -r --arg id "$TRACE_EXEC" '
+        [.data.result[].values[][1] | (try fromjson catch empty) | select(.rota == "/api/me" and .trace_id == $id) | .trace_id]
+        | first // empty
       ' || true)"
     fi
   fi
@@ -166,7 +178,7 @@ for _ in $(seq 1 30); do
 done
 
 (( PROM_OK == 1 )) || fail CA9-EX2 "Prometheus não retornou série HTTP com rota /api/me >= 1 em 60s"
-[[ -n "$LOKI_TRACE_ID" ]] || fail CA9-EX2 "Loki não retornou linha de /api/me com trace_id em 60s"
+[[ -n "$LOKI_TRACE_ID" ]] || fail CA9-EX2 "Loki não retornou a linha de /api/me desta execução (trace_id=$TRACE_EXEC) em 60s"
 (( TEMPO_OK == 1 )) || fail CA9-EX2 "Tempo não retornou spans para trace_id=$LOKI_TRACE_ID em 60s"
 
 # CA9-ADV2: 404 com caminho cru não pode aparecer em label no Prometheus
