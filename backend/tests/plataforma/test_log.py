@@ -5,6 +5,7 @@ import threading
 import warnings
 from collections.abc import Callable
 
+import pytest
 import structlog
 from conftest import SPAN_ID, TRACE_ID
 
@@ -125,3 +126,28 @@ def test_log_de_acesso_do_uvicorn_fica_desligado(linhas_de_log: Ler) -> None:
     logging.getLogger("uvicorn.error").info("Started")
 
     assert [item["logger"] for item in linhas_de_log()] == ["uvicorn.error"]
+
+
+def test_uvicorn_error_respeita_log_nivel_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import json
+
+    from app.plataforma.log import configurar_log
+
+    uvicorn_err = logging.getLogger("uvicorn.error")
+    nivel_anterior = uvicorn_err.level
+    raiz = logging.getLogger()
+    handlers_ant, nivel_ant = raiz.handlers[:], raiz.level
+    saida = io.StringIO()
+    try:
+        uvicorn_err.setLevel(logging.INFO)
+        with monkeypatch.context() as troca:
+            troca.setattr(sys, "stdout", saida)
+            configurar_log("pampasentinel-api", "WARNING")
+        uvicorn_err.info("Started server process")
+        linhas = [json.loads(linha) for linha in saida.getvalue().splitlines()]
+        assert linhas == []
+    finally:
+        uvicorn_err.setLevel(nivel_anterior)
+        raiz.handlers = handlers_ant
+        raiz.setLevel(nivel_ant)

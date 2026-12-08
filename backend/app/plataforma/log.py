@@ -150,6 +150,8 @@ def _assumir_uvicorn() -> None:
         logger = logging.getLogger(nome)
         logger.handlers = []
         logger.propagate = True
+        # o uvicorn fixa INFO aqui; sem nível próprio, vale o LOG_NIVEL da raiz
+        logger.setLevel(logging.NOTSET)
     # sem handler e sem propagação, o uvicorn não escreve o log de acesso (ele traria a query string)
     acesso = logging.getLogger("uvicorn.access")
     acesso.handlers = []
