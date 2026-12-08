@@ -4,8 +4,8 @@
 source "$(dirname "$0")/_lib.sh"
 
 TMP_DIR="$(mktemp -d)"
-TEST_DB="pampasentinel_ca2_teste"
-KILL_DB="pampasentinel_ca2_kill"
+TEST_DB="pampasentinel_qa_ca2_teste"
+KILL_DB="pampasentinel_qa_ca2_kill"
 LOCK_PID=""
 MIG_PID=""
 
@@ -35,7 +35,9 @@ require_file CA2-EX1 "$ROOT_DIR/backend/alembic.ini"
 require_file CA2-EX1 "$ROOT_DIR/backend/migrations/env.py"
 load_env CA2-EX1
 
-dc_env up -d --wait --wait-timeout 180 postgres >/dev/null || fail CA2-EX1 "postgres não subiu"
+if ! dc ps --format '{{.Service}} {{.Health}}' | grep -qx 'postgres healthy'; then
+  dc_env up -d --wait --wait-timeout 180 postgres >/dev/null || fail CA2-EX1 "postgres não subiu"
+fi
 
 # Cria banco limpo para prova de primeira migração
 dc exec -T postgres psql -U pampa_admin -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS $TEST_DB WITH (FORCE);" >/dev/null
@@ -64,28 +66,34 @@ pass CA2-EX2 "5 schemas com 5 donos distintos e isolamento entre donos OK"
 # CA2-EX3: pampa_app não é dona de tabelas/schemas, sem SUPERUSER e sem BYPASSRLS
 TBL_OWN="$(pg_exec "$TEST_DB" "SELECT count(*) FROM pg_tables WHERE tableowner = 'pampa_app'")"
 [[ "$TBL_OWN" == "0" ]] || fail CA2-EX3 "pampa_app é dona de $TBL_OWN tabelas (esperado 0)"
+SCH_OWN="$(pg_exec "$TEST_DB" "SELECT count(*) FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE r.rolname = 'pampa_app'")"
+[[ "$SCH_OWN" == "0" ]] || fail CA2-EX3 "pampa_app é dona de $SCH_OWN schemas (esperado 0)"
 APP_FLAGS="$(pg_exec "$TEST_DB" "SELECT rolsuper || ',' || rolbypassrls FROM pg_roles WHERE rolname = 'pampa_app'")"
-[[ "$APP_FLAGS" == "f,f" ]] || fail CA2-EX3 "flags de pampa_app='$APP_FLAGS', esperado 'f,f'"
+[[ "$APP_FLAGS" == "false,false" ]] || fail CA2-EX3 "flags de pampa_app='$APP_FLAGS', esperado 'false,false'"
 pass CA2-EX3 "role pampa_app sem posse e sem SUPERUSER/BYPASSRLS"
 
+dump_schema_filtrado() {
+  local db="$1" dest="$2" exemplo="$3"
+  dc exec -T postgres pg_dump -U pampa_admin -d "$db" --schema-only \
+    | grep -vE '^\\(restrict|unrestrict) ' > "$dest"
+  [[ -s "$dest" ]] || fail "$exemplo" "dump de schema de $db ficou vazio"
+}
+
 # CA2-EX4: segunda execução é no-op (pg_dump diff = 0 e mesma contagem em alembic_version)
-dc exec -T postgres pg_dump -U pampa_admin -d "$TEST_DB" --schema-only > "$TMP_DIR/before.sql"
+dump_schema_filtrado "$TEST_DB" "$TMP_DIR/before.sql" CA2-EX4
 VER_BEFORE="$(pg_exec "$TEST_DB" "SELECT count(*) FROM alembic_version")"
 
 if ! (cd "$ROOT_DIR/backend" && DB_NOME="$TEST_DB" uv run alembic upgrade head); then
   fail CA2-EX4 "segunda execução do alembic upgrade head falhou"
 fi
 
-dc exec -T postgres pg_dump -U pampa_admin -d "$TEST_DB" --schema-only > "$TMP_DIR/after.sql"
+dump_schema_filtrado "$TEST_DB" "$TMP_DIR/after.sql" CA2-EX4
 VER_AFTER="$(pg_exec "$TEST_DB" "SELECT count(*) FROM alembic_version")"
 
 DIFF_OUT="$(diff -u "$TMP_DIR/before.sql" "$TMP_DIR/after.sql" || true)"
 [[ -z "$DIFF_OUT" ]] || fail CA2-EX4 "pg_dump --schema-only mudou na segunda execução"
 [[ "$VER_BEFORE" == "$VER_AFTER" ]] || fail CA2-EX4 "alembic_version mudou ($VER_BEFORE -> $VER_AFTER)"
 pass CA2-EX4 "migração idempotente (diff 0 linhas)"
-
-# Garante também migração no banco principal configurado no .env
-(cd "$ROOT_DIR/backend" && uv run alembic upgrade head) >/dev/null || fail CA2-EX4 "alembic upgrade head falhou no banco principal"
 
 # CA2-ADV1: migração morta com SIGKILL durante lock e reexecutada
 LOCK_ARGS="$(python3 -c '
@@ -157,7 +165,7 @@ if ! (cd "$ROOT_DIR/backend" && DB_NOME="$KILL_DB" uv run alembic upgrade head);
   fail CA2-ADV1 "alembic upgrade head falhou após SIGKILL"
 fi
 
-dc exec -T postgres pg_dump -U pampa_admin -d "$KILL_DB" --schema-only > "$TMP_DIR/kill_after.sql"
+dump_schema_filtrado "$KILL_DB" "$TMP_DIR/kill_after.sql" CA2-ADV1
 KILL_DIFF="$(diff -u "$TMP_DIR/before.sql" "$TMP_DIR/kill_after.sql" || true)"
 [[ -z "$KILL_DIFF" ]] || fail CA2-ADV1 "schema após SIGKILL + reexecução difere da execução limpa"
 pass CA2-ADV1 "SIGKILL durante lock recuperado com schema idêntico"

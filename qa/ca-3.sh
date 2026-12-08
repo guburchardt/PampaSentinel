@@ -3,7 +3,7 @@
 
 source "$(dirname "$0")/_lib.sh"
 
-TEST_DB="pampasentinel_ca3_teste"
+TEST_DB="pampasentinel_qa_ca3_teste"
 ORG_A="00000000-0000-4000-8000-00000000000a"
 ORG_B="00000000-0000-4000-8000-00000000000b"
 ORG_C="00000000-0000-4000-8000-00000000000c"
@@ -21,7 +21,9 @@ require_file CA3-EX1 "$COMPOSE_FILE"
 require_dir CA3-EX1 "$ROOT_DIR/backend"
 load_env CA3-EX1
 
-dc_env up -d --wait --wait-timeout 180 postgres >/dev/null || fail CA3-EX1 "postgres não subiu"
+if ! dc ps --format '{{.Service}} {{.Health}}' | grep -qx 'postgres healthy'; then
+  dc_env up -d --wait --wait-timeout 180 postgres >/dev/null || fail CA3-EX1 "postgres não subiu"
+fi
 
 dc exec -T postgres psql -U pampa_admin -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS $TEST_DB WITH (FORCE);" >/dev/null
 dc exec -T postgres psql -U pampa_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $TEST_DB;" >/dev/null
@@ -36,7 +38,7 @@ INSERT INTO dados.sonda_rls (organizacao_id, rotulo) VALUES
 
 app_psql() {
   local sql="$1"
-  dc exec -T -e PGPASSWORD="${DB_APP_SENHA:-}" postgres psql -U pampa_app -d "$TEST_DB" -v ON_ERROR_STOP=1 -Atc "$sql"
+  printf '%s\n' "$sql" | dc exec -T -e PGPASSWORD="${DB_APP_SENHA:-}" postgres psql -U pampa_app -d "$TEST_DB" -v ON_ERROR_STOP=1 -qAt
 }
 
 # CA3-EX1: org A -> 3, org B -> 2, org C -> 0
@@ -64,30 +66,26 @@ if app_psql "BEGIN; SET row_security = off; SELECT count(*) FROM dados.sonda_rls
 fi
 pass CA3-EX3 "pampa_app bloqueada ao tentar desabilitar RLS"
 
-# CA3-ADV1: vazamento pelo pool com 1 conexão
+# CA3-ADV1: vazamento pelo pool com 1 conexão (via app.plataforma.db.criar_pool e transacao)
 (cd "$ROOT_DIR/backend" && DB_NOME="$TEST_DB" uv run python -c "
-import os, psycopg_pool
-with psycopg_pool.ConnectionPool(
-    kwargs={
-        'host': os.environ['DB_HOST'],
-        'port': int(os.environ['DB_PORTA']),
-        'dbname': os.environ['DB_NOME'],
-        'user': 'pampa_app',
-        'password': os.environ['DB_APP_SENHA'],
-    },
-    min_size=1,
-    max_size=1,
-) as pool:
-    with pool.connection() as c1, c1.transaction():
-        pid1 = c1.execute('SELECT pg_backend_pid()').fetchone()[0]
-        c1.execute(\"SELECT set_config('app.organizacao_id', %s, true)\", ('$ORG_A',))
-        n1 = c1.execute('SELECT count(*) FROM dados.sonda_rls').fetchone()[0]
-        assert n1 == 3, f'esperado 3 na tx1, veio {n1}'
-    with pool.connection() as c2, c2.transaction():
-        pid2 = c2.execute('SELECT pg_backend_pid()').fetchone()[0]
-        assert pid1 == pid2, f'pool não reutilizou conexão: {pid1} != {pid2}'
-        n2 = c2.execute('SELECT count(*) FROM dados.sonda_rls').fetchone()[0]
-        assert n2 == 0, f'vazamento no pool: esperado 0 na tx2 sem set_config, veio {n2}'
+import asyncio
+from app.plataforma.config import Config
+from app.plataforma.db import criar_pool, transacao
+
+async def main():
+    pool = criar_pool(Config(), maximo=1)
+    async with pool:
+        async with transacao(pool, usuario_id='u1', organizacao_id='$ORG_A', papeis=['operador']) as c1:
+            pid1 = (await (await c1.execute('SELECT pg_backend_pid()')).fetchone())[0]
+            n1 = (await (await c1.execute('SELECT count(*) FROM dados.sonda_rls')).fetchone())[0]
+            assert n1 == 3, f'esperado 3 na tx1, veio {n1}'
+        async with transacao(pool, usuario_id='u2', organizacao_id=None, papeis=[]) as c2:
+            pid2 = (await (await c2.execute('SELECT pg_backend_pid()')).fetchone())[0]
+            assert pid1 == pid2, f'pool não reutilizou conexão: {pid1} != {pid2}'
+            n2 = (await (await c2.execute('SELECT count(*) FROM dados.sonda_rls')).fetchone())[0]
+            assert n2 == 0, f'vazamento no pool: esperado 0 na tx2 sem org, veio {n2}'
+
+asyncio.run(main())
 ") || fail CA3-ADV1 "teste de vazamento com pool de 1 conexão falhou"
 pass CA3-ADV1 "sem vazamento de contexto ao reutilizar conexão no pool"
 
