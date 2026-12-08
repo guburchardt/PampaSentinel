@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prova que os gates mordem (CA-8, D20): numa cópia do HEAD, injeta três defeitos e exige que cada gate falhe
+# Prova que os gates mordem (CA-8, D20): numa cópia do HEAD, injeta um defeito por vez e exige que o gate falhe
 # apontando o defeito. Pede a infra do compose no ar e o .env da raiz. Não escreve na árvore de trabalho.
 set -euo pipefail
 
@@ -8,6 +8,7 @@ estado_antes="$(git -C "$raiz" status --porcelain)"
 temporaria="$(mktemp -d)"
 copia="$temporaria/copia"
 erros=0
+mordidas=0
 
 limpar() {
   if [[ -d "$copia" ]]; then git -C "$raiz" worktree remove --force "$copia"; fi
@@ -26,6 +27,7 @@ preparar() {
 # morder <gate> <trecho que a saída precisa ter>: o defeito já está na cópia.
 morder() {
   local gate="$1" esperado="$2" saida codigo=0
+  mordidas=$((mordidas + 1))
   saida="$(make --no-print-directory -C "$copia" "gate-$gate" 2>&1)" || codigo=$?
   if ((codigo != 0)) && grep -qF "[gate] $gate: FALHOU" <<<"$saida" && grep -qE "$esperado" <<<"$saida"; then
     echo "[mordida] $gate: OK (saída $codigo)"
@@ -35,7 +37,7 @@ morder() {
     tail -n 30 <<<"$saida" | sed 's/^/    /'
     erros=$((erros + 1))
   fi
-  git -C "$copia" clean -qfd -- backend/app sonda_mordida.txt
+  git -C "$copia" clean -qfd -- backend/app sonda_mordida.txt frontend/src sonda_trivy
 }
 
 mordida_import_linter() {
@@ -60,10 +62,25 @@ mordida_cobertura() {
   morder cobertura 'ingestao: .*ABAIXO DO PISO'
 }
 
+mordida_semgrep() {
+  printf '%s\n' 'import subprocess' '' '' 'def roda(cmd: str) -> None:' '    subprocess.call(cmd, shell=True)' \
+    >"$copia/backend/app/ingestao/infrastructure/sonda_mordida.py"
+  morder semgrep 'subprocess-shell-true'
+}
+
+mordida_trivy() {
+  # Dependência com CVE HIGH/CRITICAL corrigida (passa pelo --ignore-unfixed).
+  mkdir -p "$copia/sonda_trivy"
+  printf 'django==2.2.0\n' >"$copia/sonda_trivy/requirements.txt"
+  morder trivy 'sonda_trivy/requirements\.txt'
+}
+
 preparar
 mordida_import_linter
 mordida_gitleaks
 mordida_cobertura
+mordida_semgrep
+mordida_trivy
 
 limpar
 if [[ "$(git -C "$raiz" status --porcelain)" != "$estado_antes" ]]; then
@@ -71,4 +88,4 @@ if [[ "$(git -C "$raiz" status --porcelain)" != "$estado_antes" ]]; then
   erros=$((erros + 1))
 fi
 ((erros == 0)) || exit 1
-echo "[mordida] 3 de 3 gates morderam; cópia removida e árvore igual"
+echo "[mordida] $mordidas de $mordidas mordidas; cópia removida e árvore igual"
