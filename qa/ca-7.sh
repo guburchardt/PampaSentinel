@@ -114,9 +114,25 @@ PIDS_TO_KILL+=("$S2_PID")
 wait_log_pronto CA7-EX3 "$LOG_W2" 10
 wait_log_pronto CA7-EX3 "$LOG_S2" 10
 
+rmq_conn_count() {
+  python3 -c '
+import base64, json, os, urllib.request
+user = os.environ.get("RABBITMQ_USUARIO", "")
+pwd = os.environ.get("RABBITMQ_SENHA", "")
+auth = base64.b64encode(f"{user}:{pwd}".encode()).decode()
+req = urllib.request.Request(
+    "http://localhost:15682/api/connections",
+    headers={"Authorization": f"Basic {auth}"},
+)
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+with opener.open(req, timeout=5) as resp:
+    print(len(json.loads(resp.read().decode())))
+' 2>/dev/null || echo -1
+}
+
 CONNS=""
 for _ in $(seq 1 25); do
-  CONNS="$(curl -sf -u "${RABBITMQ_USUARIO:-}:${RABBITMQ_SENHA:-}" http://localhost:15682/api/connections | jq length || echo -1)"
+  CONNS="$(rmq_conn_count)"
   [[ "$CONNS" == "2" ]] && break
   sleep 0.2
 done
@@ -127,7 +143,7 @@ sigterm_and_check_exit CA7-EX3 "$S2_PID" "$LOG_S2" 0
 
 CONNS_AFTER=""
 for _ in $(seq 1 50); do
-  CONNS_AFTER="$(curl -sf -u "${RABBITMQ_USUARIO:-}:${RABBITMQ_SENHA:-}" http://localhost:15682/api/connections | jq length || echo -1)"
+  CONNS_AFTER="$(rmq_conn_count)"
   [[ "$CONNS_AFTER" == "0" ]] && break
   sleep 0.2
 done

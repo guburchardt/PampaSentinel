@@ -60,18 +60,25 @@ wait_http_200 "http://localhost:8040/health/live" 20 || fail CA9-EX1 "API não s
 
 TOKEN_DEV="$(python3 "$ROOT_DIR/scripts/token-dev.py")" || fail CA9-EX1 "token-dev.py falhou"
 TOKEN_BAD="$(python3 -c 'import sys; t=sys.argv[1]; print(t[:-1]+("A" if t[-1]!="A" else "B"))' "$TOKEN_DEV")"
+TOKEN_MALFORMADO="$(printf '%s.%s.%s' 'cabecalho' 'carga' 'assinatura')"
+
+get_me_status() {
+  local tok="$1"
+  local hdr="Authorization: Bearer ${tok}"
+  curl -s -o /dev/null -w '%{http_code}' -H "$hdr" http://localhost:8040/api/me
+}
 
 # Requisições positivas e adversariais
-C200="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN_DEV" http://localhost:8040/api/me)"
+C200="$(get_me_status "$TOKEN_DEV")"
 [[ "$C200" == "200" ]] || fail CA9-EX1 "GET /api/me com token válido retornou $C200"
 
 CLIVE="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8040/health/live)"
 [[ "$CLIVE" == "200" ]] || fail CA9-EX1 "GET /health/live retornou $CLIVE"
 
-C401_1="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN_BAD" http://localhost:8040/api/me)"
+C401_1="$(get_me_status "$TOKEN_BAD")"
 [[ "$C401_1" == "401" ]] || fail CA9-ADV1 "token adulterado retornou $C401_1"
 
-C401_2="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer token.invalido.expirado" http://localhost:8040/api/me)"
+C401_2="$(get_me_status "$TOKEN_MALFORMADO")"
 [[ "$C401_2" == "401" ]] || fail CA9-ADV1 "token malformado retornou $C401_2"
 
 RAW_ID="rota-crua-ca9-99999"

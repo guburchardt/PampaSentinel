@@ -87,11 +87,10 @@ fi
 rm -f "$MOD_INFRA" "$MOD_DOM"
 pass CA8-EX2 "mordida do import-linter falhou nomeando a violação"
 
-# CA8-EX2b: mordida do gitleaks (chave falsa estilo AWS montada em runtime)
-P1="AKIA"
-P2="IOSFODNN7EXAMPLE"
+# CA8-EX2b: mordida do gitleaks (chave falsa estilo AWS aleatória montada em runtime)
+CORPO_AWS="$(printf '%s\n' {A..Z} {2..7} | shuf -n 16 | tr -d '\n')"
 FAKE_FILE="$TMP_WT/sonda_gitleaks_mordida.txt"
-printf 'aws_access_key_id = "%s%s"\n' "$P1" "$P2" > "$FAKE_FILE"
+printf 'aws_access_key_id = "%s%s"\n' AKIA "$CORPO_AWS" > "$FAKE_FILE"
 git -C "$TMP_WT" add "$(basename "$FAKE_FILE")"
 
 GITL_OUT="$(make -C "$TMP_WT" gate-gitleaks 2>&1)" && {
