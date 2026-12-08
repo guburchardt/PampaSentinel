@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 
 import estilos from '../../../infra/keycloak/themes/pampasentinel/login/resources/css/pampasentinel.css?raw'
 import doTema from '../../../infra/keycloak/themes/pampasentinel/login/resources/css/tokens.css?raw'
+import iconeDoTema from '../../../infra/keycloak/themes/pampasentinel/login/resources/img/favicon.svg?raw'
+import iconeDoApp from '../../public/favicon.svg?raw'
 import doFront from './tokens.css?raw'
 import { variaveisCss } from './variaveisCss'
 
@@ -17,6 +19,11 @@ describe('tema de login do Keycloak', () => {
       variaveisCss(doTema),
       'Tema desatualizado. Rode na raiz: cp frontend/src/styles/tokens.css infra/keycloak/themes/pampasentinel/login/resources/css/tokens.css',
     ).toStrictEqual(front)
+  })
+
+  test('o favicon do tema é o do app, no verde de ação', () => {
+    expect(iconeDoTema).toBe(iconeDoApp)
+    expect(/<rect[^>]*fill="([^"]+)"/.exec(iconeDoApp)?.[1]).toBe(front['--color-primary'])
   })
 
   test('não escreve cor à mão', () => {

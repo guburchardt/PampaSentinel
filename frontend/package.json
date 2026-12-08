@@ -11,6 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "e2e": "playwright test",
     "coverage": "vitest run --coverage",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc",
@@ -26,6 +27,7 @@
     "react-router": "8.5.3"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/react": "19.3.3",
