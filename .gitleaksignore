@@ -1,0 +1,7 @@
+# Achados antigos do histórico, todos valores falsos de teste (variável de shell, token inválido de propósito e token
+# do teste de redação do log). Isenta só estas ocorrências (commit:arquivo:regra:linha); uma nova continua acusada.
+# 2026-12-08, decisão do Maestro no cartão R1-C4-FIX2 (não reescrever o histórico).
+ca47263dc69398ad91b10f5f0ab7b35d8ea3a77d:backend/tests/plataforma/test_log.py:generic-api-key:75
+d70bb9f1a8c2f07517c3329b6650d740d5256d89:qa/ca-7.sh:curl-auth-user:119
+d70bb9f1a8c2f07517c3329b6650d740d5256d89:qa/ca-7.sh:curl-auth-user:130
+d70bb9f1a8c2f07517c3329b6650d740d5256d89:qa/ca-9.sh:curl-auth-header:68
