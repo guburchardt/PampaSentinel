@@ -233,6 +233,21 @@ describe('com sessão', () => {
     expect(entrar).not.toHaveBeenCalled()
   })
 
+  test('renovação silenciosa que falha mantém o app aberto, sem tela de erro', async () => {
+    const { gestor, entrar } = gestorFalso()
+    await gestor.storeUser(usuario())
+    apiResponde(200, { nome: 'Maria Souza' })
+    abrir(gestor)
+    await assentar()
+
+    await act(() => gestor.events._raiseSilentRenewError(new Error('Keycloak fora do ar')))
+    await assentar()
+
+    expect(nome()).toBe('Maria Souza')
+    expect(telaDeErro()).toBeUndefined()
+    expect(entrar).not.toHaveBeenCalled()
+  })
+
   test('logout que falha não entra de novo sozinho', async () => {
     const { gestor, entrar } = gestorFalso()
     await gestor.storeUser(usuario())
