@@ -74,26 +74,29 @@ for svc in postgres rabbitmq redis keycloak; do
 done
 pass CA1-EX3 "segundo up idempotente sem recriar containers"
 
-# CA1-ADV1: .env com KEYCLOAK_ADMIN_SENHA vazia ou ausente falha nomeando a variável, sem criar container.
+# CA1-ADV1: cada senha obrigatória vazia ou ausente no .env falha nomeando a variável, sem criar container (D19).
 # O load_env exporta o .env no shell, e o shell vence o arquivo na interpolação: o up roda sem a variável exportada.
-for caso in vazia ausente; do
-  TMP_ADV1="$(mktemp -d)"
-  TMP_DIRS+=("$TMP_ADV1")
-  cp -a "$ROOT_DIR/infra" "$TMP_ADV1/infra"
-  grep -v '^KEYCLOAK_ADMIN_SENHA=' "$ENV_FILE" > "$TMP_ADV1/.env"
-  [[ "$caso" == vazia ]] && printf 'KEYCLOAK_ADMIN_SENHA=\n' >> "$TMP_ADV1/.env"
-  projeto="pampasentinel_ca1_adv1_$caso"
+# Projeto próprio e porta de host efêmera na cópia: se o compose aceitar, o up não disputa porta com a infra de dev.
+for var in KEYCLOAK_ADMIN_SENHA KEYCLOAK_DEV_SENHA DB_ADMIN_SENHA RABBITMQ_SENHA REDIS_SENHA; do
+  for caso in vazia ausente; do
+    TMP_ADV1="$(mktemp -d)"
+    TMP_DIRS+=("$TMP_ADV1")
+    cp -a "$ROOT_DIR/infra" "$TMP_ADV1/infra"
+    sed -i -E 's/"127\.0\.0\.1:.*:([0-9]+)"$/"127.0.0.1::\1"/' "$TMP_ADV1/infra/compose.servicos.yml"
+    grep -v "^$var=" "$ENV_FILE" > "$TMP_ADV1/.env"
+    [[ "$caso" == vazia ]] && printf '%s=\n' "$var" >> "$TMP_ADV1/.env"
+    projeto="pampasentinel_ca1_adv1_${caso}_${var,,}"
 
-  ADV1_RC=0
-  ADV1_OUT="$(env -u KEYCLOAK_ADMIN_SENHA docker compose -p "$projeto" --env-file "$TMP_ADV1/.env" \
-    -f "$TMP_ADV1/infra/compose.yml" up -d 2>&1)" || ADV1_RC=$?
-  criados="$(docker ps -aq --filter "label=com.docker.compose.project=$projeto")"
-  docker compose -p "$projeto" -f "$TMP_ADV1/infra/compose.yml" down -v >/dev/null 2>&1 || true
-  (( ADV1_RC != 0 )) || fail CA1-ADV1 "compose up com KEYCLOAK_ADMIN_SENHA $caso saiu com 0"
-  [[ -z "$criados" ]] || fail CA1-ADV1 "KEYCLOAK_ADMIN_SENHA $caso: container criado antes da recusa"
-  printf '%s' "$ADV1_OUT" | grep -q 'KEYCLOAK_ADMIN_SENHA' \
-    || fail CA1-ADV1 "KEYCLOAK_ADMIN_SENHA $caso: erro não nomeou a variável: $ADV1_OUT"
-  pass CA1-ADV1 "KEYCLOAK_ADMIN_SENHA $caso recusada nomeando a variável, 0 containers"
+    ADV1_RC=0
+    ADV1_OUT="$(env -u "$var" docker compose -p "$projeto" --env-file "$TMP_ADV1/.env" \
+      -f "$TMP_ADV1/infra/compose.yml" up -d 2>&1)" || ADV1_RC=$?
+    criados="$(docker ps -aq --filter "label=com.docker.compose.project=$projeto")"
+    docker compose -p "$projeto" -f "$TMP_ADV1/infra/compose.yml" down -v >/dev/null 2>&1 || true
+    (( ADV1_RC != 0 )) || fail CA1-ADV1 "compose up com $var $caso saiu com 0"
+    [[ -z "$criados" ]] || fail CA1-ADV1 "$var $caso: container criado antes da recusa"
+    grep -q "$var" <<<"$ADV1_OUT" || fail CA1-ADV1 "$var $caso: erro não nomeou a variável: $ADV1_OUT"
+    pass CA1-ADV1 "$var $caso recusada nomeando a variável, 0 containers"
+  done
 done
 
 # CA1-ADV2: porta 5442 ocupada faz up falhar citando 5442 sem fallback
