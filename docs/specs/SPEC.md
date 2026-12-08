@@ -197,6 +197,18 @@ Nenhuma regra de negócio.
     - `GET /api/me/<id aleatório>` (404) → nenhuma série no Prometheus com o id cru no rótulo de rota (Q-CA9-1).
   - Artefato final: consultas às APIs do Prometheus, Loki e Tempo · conferido por: QA, script
 
+- [ ] CA-10 — Login do Keycloak no tema do app (pedido do Gustavo, 2026-12-08)
+  A tela de login do realm pampasentinel (e as de erro, senha errada e logout) usa um tema próprio com os tokens do
+  DESIGN.md: cores (verde de ação), tipografia e espaçamentos do app, faixa tricolor no topo, nome PampaSentinel, em
+  pt-BR (P-4). O tema é versionado em infra/keycloak/themes/ e montado no boot; os valores dos tokens não são
+  copiados à mão: um teste compara as variáveis do tema com o tokens.css do front (fonte única).
+  - Exemplos: GET da página de login → o HTML referencia o CSS do tema; a cor computada do botão Entrar é o verde de
+    ação do DESIGN.md; o título mostra "PampaSentinel" e não "pampasentinel"; senha errada → mensagem em pt-BR no
+    mesmo tema.
+  - Cenário adversarial: token do tokens.css alterado numa cópia → o teste de paridade falha nomeando a variável;
+    janela de 360 px → formulário sem rolagem horizontal; navegação só por teclado → foco visível (mesma regra do CA-6).
+  - Artefato final: tela de login no navegador · conferido por: QA, Playwright com captura em 1440 e 360 px
+
 ## Requisitos não funcionais
 - Segurança: PKCE S256; token em memória; CORS só da origem do front de dev; JWT validado por JWKS com iss, aud, exp
   e algoritmo fixo; nenhum segredo no repo (gitleaks limpo); Keycloak de dev com senha de admin vinda do .env.
