@@ -1,1 +1,33 @@
 # Exceção: id do achado, caminho, motivo e data (D20). Formato YAML para limitar a exceção a um arquivo.
+# Decisão do Maestro no cartão R1-C4-FIX1; a Segurança revê.
+misconfigurations:
+  - {id: DS-0002, paths: [infra/postgres/Dockerfile], statement: "o entrypoint do Postgres troca para o usuário postgres no start. 2026-12-08, revisar até 2027-01-07."}
+# gosu 1.20 (o mais novo, 2026-10-25) vem da base postgis/postgis:18-3.7, compilado com Go 1.24.6:
+# https://github.com/tianon/gosu/releases/tag/1.20
+vulnerabilities:
+  - {id: CVE-2025-61726, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2025-61729, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2025-68121, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-111943, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-25679, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-27145, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-32280, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-32281, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-32283, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-33811, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-33814, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-33818, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-39820, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-39821, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-39822, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-39836, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-42499, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-42504, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-56853, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-56858, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-56859, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-56860, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-56862, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-78667, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-78669, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
+  - {id: CVE-2026-97031, paths: [usr/local/bin/gosu], statement: "gosu só roda no start para trocar de usuário; não trata entrada de rede; alcance não provado por ferramenta. 2026-12-08, revisar até 2027-01-07."}
