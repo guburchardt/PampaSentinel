@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import httpx
+import pytest
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -20,17 +21,22 @@ def _porta_livre() -> int:
         return int(soquete.getsockname()[1])
 
 
-def _esperar_resposta(url: str, processo: subprocess.Popen[str]) -> httpx.Response:
+def _esperar_resposta(cliente: httpx.Client, url: str, processo: subprocess.Popen[str]) -> httpx.Response:
     limite = time.monotonic() + 10
     while True:
         try:
-            return httpx.get(url, timeout=1)
+            return cliente.get(url)
         except httpx.TransportError:
             assert processo.poll() is None and time.monotonic() < limite, "a API não subiu"
             time.sleep(0.05)
 
 
-def test_toda_linha_e_json_e_sigterm_encerra_a_api() -> None:
+def test_toda_linha_e_json_e_sigterm_encerra_a_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    # proxy herdado de quem roda a suíte: a conversa com a API local não pode passar por ele
+    for nome in ("HTTP_PROXY", "http_proxy"):
+        monkeypatch.setenv(nome, "http://127.0.0.1:1")
+    for nome in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(nome, raising=False)
     porta = _porta_livre()
     comando = [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(porta)]
     processo = subprocess.Popen(
@@ -38,9 +44,10 @@ def test_toda_linha_e_json_e_sigterm_encerra_a_api() -> None:
     )
     try:
         base = f"http://127.0.0.1:{porta}"
-        assert _esperar_resposta(f"{base}/health/live", processo).status_code == 200
-        for _ in range(2):
-            httpx.get(f"{base}/nao-existe?segredo=abc", headers={"Authorization": "Bearer abc.def"})
+        with httpx.Client(trust_env=False, timeout=1) as cliente:
+            assert _esperar_resposta(cliente, f"{base}/health/live", processo).status_code == 200
+            for _ in range(2):
+                cliente.get(f"{base}/nao-existe?segredo=abc", headers={"Authorization": "Bearer abc.def"})
         processo.send_signal(signal.SIGTERM)
         saida, _ = processo.communicate(timeout=10)
     finally:
