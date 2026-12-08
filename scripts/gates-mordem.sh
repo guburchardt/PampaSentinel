@@ -75,12 +75,19 @@ mordida_trivy() {
   morder trivy 'sonda_trivy/requirements\.txt'
 }
 
+mordida_front() {
+  # Defeito só no front: prova que o gate roda o segundo comando e não engole a falha dele.
+  printf 'export const sondaMordida = (x: any) => x\n' >"$copia/frontend/src/sondaMordida.ts"
+  morder lint 'sondaMordida\.ts'
+}
+
 preparar
 mordida_import_linter
 mordida_gitleaks
 mordida_cobertura
 mordida_semgrep
 mordida_trivy
+mordida_front
 
 limpar
 if [[ "$(git -C "$raiz" status --porcelain)" != "$estado_antes" ]]; then
