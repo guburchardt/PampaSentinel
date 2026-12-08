@@ -31,6 +31,19 @@ describe('tema de login do Keycloak', () => {
     expect(declaracoes.match(/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(|\b(white|black)\b(?!-)/gi)).toBeNull()
   })
 
+  test('propriedade de cor só recebe token (sem cor nomeada nem função de cor)', () => {
+    const permitidas = new Set(['linear-gradient', 'calc', 'to', 'right', 'left', 'top', 'bottom', 'transparent',
+      'inherit', 'currentcolor', 'none', 'important', 'px', 'rem', 'em', 'deg'])
+    const propriedadeDeCor = /^\s*([\w-]*(?:color|background|fill|stroke)[\w-]*)\s*:\s*([^;]+)/gim
+    const intrusas = [...declaracoes.matchAll(propriedadeDeCor)].flatMap(([, propriedade = '', valor = '']) =>
+      (valor.replace(/var\(--[\w-]+\)/g, '').match(/[a-z][\w-]*/gi) ?? [])
+        .filter((palavra) => !permitidas.has(palavra.toLowerCase()))
+        .map((palavra) => `${propriedade}: ${palavra}`),
+    )
+
+    expect(intrusas).toStrictEqual([])
+  })
+
   test('só usa variáveis de token que existem no tokens.css', () => {
     const usos = estilos.matchAll(/var\((--(?:color|space|type|tracking|radius|font)-[\w-]+)/g)
     const usadas = [...new Set([...usos].map(([, nome = '']) => nome))]
