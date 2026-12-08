@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(//**/docs/specs/SPEC.md)",
+      "Edit(//**/.maestri/specs/SPEC.md)"
+    ]
+  }
+}
