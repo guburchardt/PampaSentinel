@@ -101,6 +101,10 @@ nenhuma regra de negócio.
   normaliza de forma idempotente, com DLQ.
 - Resiliência por fonte: timeout, bulkhead, circuit breaker, retry e limite de taxa; consumidor pausa com o breaker
   aberto.
+- Proveniência de todo dado (base da rastreabilidade da IA, pedido do Gustavo em 2026-12-08): cada observação,
+  ocorrência e alerta guarda a fonte, o identificador externo (estação, protocolo), o instante da medição, o instante
+  da coleta, o id do payload bruto e a versão do normalizador; o alerta guarda a regra, a versão dela e as leituras
+  que o dispararam. O payload bruto é imutável.
 - Regras de alerta ilustrativas no contexto `alertas`, com abertura e encerramento por evento.
 - Painel de consulta com filtros (município, período, variável, fonte), painel de alertas com polling configurável
   (padrão 60 s) e mapa na Visão geral. RLS por organização e município. Throttling de entrada.
@@ -124,6 +128,9 @@ nenhuma regra de negócio.
    da aplicação.
 6. As consultas críticas do painel não fazem varredura sequencial nas tabelas grandes (teste por `EXPLAIN`), e a
    métrica de atraso por fonte existe no Prometheus.
+7. De qualquer valor do painel e de qualquer alerta, uma consulta chega ao payload bruto que o originou (fonte, id
+   externo, instantes, versão do normalizador e, no alerta, regra e leituras); um teste percorre o caminho de ponta a
+   ponta.
 
 **Dependências**
 - Rodada 1.
@@ -160,6 +167,12 @@ manda.
   (rótulo e ícone, D4). Cada componente tem descrição e exemplos no prompt dizendo quando usar e quando não usar
   (ex.: série temporal → gráfico de linha com unidade e período; comparação entre municípios → tabela ordenada;
   área de risco → mapa). Uma galeria de referência mostra cada componente renderizado com dado de exemplo.
+- Rastreabilidade de toda resposta da IA (pedido do Gustavo, 2026-12-08): registro de auditoria próprio, no schema
+  `assistente`, só de inserção (a role da aplicação não tem UPDATE nem DELETE), com id da resposta, `trace_id` (o
+  mesmo no Tempo, no LangSmith e no Langfuse), usuário em hash e organização, aba, versão do prompt, modelo e
+  parâmetros, cada tool chamada com entrada e saída, e os ids de proveniência dos dados usados (rodada 2). Na tela,
+  cada componente gerado mostra fonte e horário do dado e um "ver rastreio" que abre essa cadeia. O registro não
+  depende das ferramentas externas, que são do protótipo.
 - Validação da saída: o parser do OpenUI confere cada resposta; resposta inválida volta ao modelo com o erro, uma
   vez, e depois cai num texto simples tratado. Os números exibidos têm de vir das tools (nada inventado).
 - Um painel de chat com thread e contexto por aba, threads guardadas no backend por usuário.
@@ -184,6 +197,10 @@ manda.
 6. Com o LLM fora do ar, o chat mostra erro tratado e os painéis seguem respondendo.
 7. Resposta com OpenUI Lang inválido: o teste prova o reenvio com o erro e o texto simples no fim; número exibido que
    não veio de uma tool reprova o teste.
+8. Rastreabilidade: para uma resposta do E2E, um comando parte do id da resposta e devolve prompt (versão), modelo,
+   tools com entrada e saída e os payloads brutos de cada número exibido; o mesmo `trace_id` existe no Tempo, no
+   LangSmith e no Langfuse; UPDATE ou DELETE no registro pela role da aplicação → erro de permissão; o "ver rastreio"
+   da tela mostra a mesma cadeia (E2E).
 
 **Dependências**
 - Rodadas 1 e 2.
@@ -264,7 +281,8 @@ um dataset.
   `documento.indexar`.
 - Busca híbrida: `tsvector` em português e pgvector, fusão por Reciprocal Rank Fusion, filtro de metadados antes do
   ranking.
-- Tool de recuperação no agente, com citação obrigatória da fonte na resposta.
+- Tool de recuperação no agente, com citação obrigatória da fonte na resposta. A citação entra no registro de
+  auditoria da rodada 3: documento, versão, trecho (id e posição) e modelo de embedding usado na indexação.
 - Dataset de avaliação da recuperação e da resposta, rodando por comando, no mesmo arcabouço da rodada 4 (LangSmith e
   Langfuse), com métricas de recuperação (acerto nos primeiros k, MRR) e de resposta (fidelidade ao trecho citado,
   relevância do contexto).
