@@ -14,6 +14,8 @@ from app.plataforma.log import configurar_log
 
 # a suíte nunca exporta para o Collector configurado no .env de quem a roda
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
+# tudo que a suíte chama é local: um proxy herdado de quem a roda fica de fora (também nos subprocessos)
+os.environ["NO_PROXY"] = os.environ["no_proxy"] = "localhost,127.0.0.1"
 
 TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
 SPAN_ID = "b7ad6b7169203331"
