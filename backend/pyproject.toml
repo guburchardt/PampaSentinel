@@ -52,6 +52,8 @@ addopts = "--import-mode=importlib --strict-markers"
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# worker, scheduler e API rodam como processo nos testes
+patch = ["subprocess"]
 
 # Piso de cobertura de ramos (%) por pacote de app/, conferido por scripts/piso_cobertura.py
 [tool.pampasentinel.cobertura]
