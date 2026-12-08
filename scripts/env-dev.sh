@@ -7,6 +7,8 @@ raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 destino="$raiz/.env"
 umask 077
 touch "$destino"
+# O umask só vale para arquivo novo; um .env copiado do exemplo chega com 664.
+chmod 600 "$destino"
 # Sem quebra de linha no fim, o acréscimo emendaria na última linha.
 [[ -z "$(tail -c1 "$destino")" ]] || echo >>"$destino"
 
