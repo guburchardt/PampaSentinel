@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ARQUIVO_ENV = Path(__file__).resolve().parents[3] / ".env"
@@ -18,6 +18,13 @@ class Config(BaseSettings):
     oidc_audience: str = Field(min_length=1)
     oidc_jwks_url: str = Field(min_length=1)
     cors_origens: str = Field(min_length=1)
+
+    db_host: str = Field(min_length=1)
+    db_porta: int
+    db_nome: str = Field(min_length=1)
+    db_app_senha: SecretStr = Field(min_length=1)
+    # só a migração usa; os processos da aplicação sobem sem ela
+    db_admin_senha: SecretStr = SecretStr("")
 
     @property
     def lista_de_origens_cors(self) -> list[str]:

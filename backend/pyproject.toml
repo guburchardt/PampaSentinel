@@ -3,8 +3,11 @@ name = "pampasentinel-backend"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic==1.20.1",
     "fastapi==0.165.2",
     "opentelemetry-api==1.46.1",
+    "psycopg-pool==3.3.3",
+    "psycopg[binary]==3.3.9",
     "pydantic-settings==2.16.4",
     "pyjwt[crypto]==2.15.1",
     "structlog==26.1.0",
@@ -61,9 +64,11 @@ plataforma = 90
 [tool.vulture]
 paths = ["app", "scripts"]
 min_confidence = 60
-# usados pelo framework (decorator, config, serialização da resposta), não por chamada no código
+# usados pelo framework (decorator, config, serialização da resposta), não por chamada no código;
+# criar_pool e transacao ganham o primeiro consumidor na rodada 2
+# db_admin_senha é lida por migrations/env.py, fora dos caminhos do vulture
 ignore_decorators = ["@app.get", "@router.get"]
-ignore_names = ["model_config", "handlers", "organizacao_id"]
+ignore_names = ["model_config", "handlers", "organizacao_id", "criar_pool", "transacao", "db_admin_senha"]
 
 [tool.deptry]
 known_first_party = ["app", "scripts"]
@@ -72,7 +77,8 @@ known_first_party = ["app", "scripts"]
 # servidor ASGI: roda pela linha de comando, ninguém importa
 DEP002 = ["uvicorn"]
 # vêm com o FastAPI: o 404 e o 405 do roteador são a HTTPException do Starlette; Field é do Pydantic
-DEP003 = ["pydantic", "starlette"]
+# o SQLAlchemy vem com o Alembic e só o env.py o usa
+DEP003 = ["pydantic", "sqlalchemy", "starlette"]
 
 [tool.importlinter]
 root_package = "app"
