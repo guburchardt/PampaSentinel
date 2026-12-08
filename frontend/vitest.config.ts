@@ -14,6 +14,7 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       restoreMocks: true,
+      setupFiles: ['src/test-setup.ts'],
       // Sem isto o Vitest entrega CSS vazio, e o teste de paridade lê o tokens.css.
       css: { include: [/tokens\.css/] },
       coverage: {
