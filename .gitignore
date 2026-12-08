@@ -1,4 +1,22 @@
 .maestri/
 .claude/settings.local.json
 CLAUDE.local.md
+.codegraph/
+
+# segredos
 .env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.keystore
+
+# derivados
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
