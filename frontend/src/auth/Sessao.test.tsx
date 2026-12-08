@@ -69,6 +69,8 @@ const assentar = () => act(() => new Promise((ok) => setTimeout(ok, 20)))
 const nome = () => screen.queryByTestId('nome')?.textContent
 const telaDeErro = () => screen.queryByRole('alert')?.textContent
 const MENSAGEM = 'Não foi possível conectar ao serviço de login.'
+// Pelo texto: o <output> da rota, neste arquivo, também tem o papel status.
+const espera = () => screen.queryByText('Conectando ao serviço de login…')?.getAttribute('role')
 
 afterEach(() => {
   window.history.replaceState(null, '', '/')
@@ -141,6 +143,7 @@ describe('sem sessão', () => {
     await waitFor(() => {
       expect(telaDeErro()).toBe(MENSAGEM)
     })
+    expect(espera()).toBeUndefined()
     await assentar()
     expect(rede).toHaveBeenCalledOnce()
   })
@@ -151,6 +154,28 @@ describe('sem sessão', () => {
     abrir(gestor)
     await assentar()
 
+    expect(telaDeErro()).toBeUndefined()
+    expect(espera()).toBe('status')
+    expect(screen.getByText('PampaSentinel')).toBeDefined()
+  })
+
+  test('enquanto lê a sessão mostra a espera, não página em branco', () => {
+    const { gestor, entrar } = gestorFalso()
+    vi.spyOn(gestor, 'getUser').mockImplementation(semFim)
+
+    abrir(gestor)
+
+    expect(espera()).toBe('status')
+    expect(entrar).not.toHaveBeenCalled()
+  })
+
+  test('Keycloak que demora a responder mostra a espera, não o erro', async () => {
+    vi.stubGlobal('fetch', vi.fn(semResposta))
+
+    abrir(new UserManager(configuracaoOidc()))
+    await assentar()
+
+    expect(espera()).toBe('status')
     expect(telaDeErro()).toBeUndefined()
   })
 })
@@ -166,6 +191,7 @@ describe('com sessão', () => {
     await waitFor(() => {
       expect(nome()).toBe('Maria Souza')
     })
+    expect(espera()).toBeUndefined()
     const [url, opcoes] = busca.mock.lastCall ?? []
     expect(url).toBe('http://api.test/api/me')
     expect(opcoes?.headers).toStrictEqual({ Authorization: 'Bearer token-de-acesso' })
@@ -203,6 +229,7 @@ describe('com sessão', () => {
 
     expect(sair).toHaveBeenCalledOnce()
     expect(nome()).toBeUndefined()
+    expect(espera()).toBe('status')
     expect(entrar).not.toHaveBeenCalled()
   })
 

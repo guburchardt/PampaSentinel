@@ -1,11 +1,17 @@
 /* Conteúdo sob a faixa e o cabeçalho do app shell. */
-.erro-login {
+.tela-login {
   grid-column: 1 / -1;
   justify-self: start;
   padding: var(--space-lg) var(--space-md);
 }
 
-.erro-login h1 {
+.tela-login p {
+  margin: 0;
+  font: var(--type-body);
+  letter-spacing: var(--tracking-body);
+}
+
+.tela-login h1 {
   margin: 0 0 var(--space-lg);
   font: var(--type-headline);
   letter-spacing: var(--tracking-headline);

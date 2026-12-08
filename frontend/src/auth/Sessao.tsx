@@ -5,8 +5,8 @@ import { matchPath, useLocation, useNavigate } from 'react-router'
 
 import { buscarNome } from '../api/cliente'
 import { ABAS } from '../components/abas'
-import { ErroDeLogin } from './ErroDeLogin'
 import { CAMINHO_CALLBACK } from './oidc'
+import { ErroDeLogin, EsperaDoLogin } from './TelaDeLogin'
 
 /**
  * Mensagem do oidc-client-ts 3.5.0 para um state que este navegador não guardou (readSigninResponseState).
@@ -63,9 +63,10 @@ function Guarda({ children }: { children: Filhos }) {
   }, [deveEntrar])
 
   if (semSessao && falhou) return <ErroDeLogin />
+  // Sem sessão e sem erro é espera (carregando, indo ao Keycloak ou saindo).
   // A biblioteca marca o login antes do onSigninCallback: montar o app ainda no /callback faria
   // a rota curinga redirecionar por cima da aba pedida.
-  if (!isAuthenticated || matchPath(CAMINHO_CALLBACK, pathname)) return null
+  if (!isAuthenticated || matchPath(CAMINHO_CALLBACK, pathname)) return <EsperaDoLogin />
   return children({ nome, sair: () => void auth.signoutRedirect() })
 }
 
