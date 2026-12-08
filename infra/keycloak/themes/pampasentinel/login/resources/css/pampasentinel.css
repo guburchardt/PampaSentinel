@@ -171,4 +171,12 @@
   .pf-v5-c-button {
     min-height: 48px;
   }
+
+  /* Link de volta ao app, nas telas de saída e erro. */
+  #kc-info-message a,
+  #backToApplication {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+  }
 }
