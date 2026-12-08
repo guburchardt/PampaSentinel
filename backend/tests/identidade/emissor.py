@@ -1,6 +1,7 @@
 """Keycloak de mentira só no que é dele: um JWKS com chave RSA gerada em memória e os tokens do teste."""
 
 import json
+import threading
 import time
 from http.server import BaseHTTPRequestHandler
 from typing import Any
@@ -31,6 +32,9 @@ class Emissor:
         self.no_ar = True
         self.buscas = 0
         self.url = ""
+        self.pedido_chegou = threading.Event()
+        self.responder = threading.Event()  # limpo, a resposta fica presa até o set()
+        self.responder.set()
 
     def claims(self, **mudancas: Any) -> dict[str, Any]:
         base = {
@@ -56,6 +60,8 @@ def handler(emissor: Emissor) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             emissor.buscas += 1
+            emissor.pedido_chegou.set()
+            emissor.responder.wait(10)
             self.send_response(200 if emissor.no_ar else 503)
             self.end_headers()
             self.wfile.write(emissor.corpo if emissor.no_ar else b"")
