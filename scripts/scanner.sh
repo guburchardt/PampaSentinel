@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uso: scanner.sh gitleaks|semgrep|trivy. Roda o scanner pela imagem fixada.
+# Uso: scanner.sh gitleaks|semgrep|trivy|semgrep-atualizar. Roda o scanner pela imagem fixada.
 # O container recebe só uma foto dos arquivos que o git não ignora (rastreados e novos): o .env real nunca entra.
 set -euo pipefail
 
@@ -10,7 +10,7 @@ TRIVY=aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6
 IMAGEM_POSTGRES=pampasentinel/postgres:gate
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-scanner="${1:?uso: scanner.sh gitleaks|semgrep|trivy}"
+scanner="${1:?uso: scanner.sh gitleaks|semgrep|trivy|semgrep-atualizar}"
 
 docker info >/dev/null 2>&1 || {
   echo "falta o Docker (daemon inacessível): o gate $scanner roda por imagem" >&2
@@ -42,9 +42,14 @@ gitleaks_() {
 }
 
 semgrep_() {
-  # Pacotes nomeados; "--config auto" enviaria dados do projeto.
-  rodar "$SEMGREP" semgrep scan --metrics=off --disable-version-check --error \
-    --config p/python --config p/typescript --config p/react --config p/dockerfile --config p/owasp-top-ten .
+  # Regras do arquivo versionado e sem rede: o veredito só muda quando o repo muda (D26).
+  rodar --network none "$SEMGREP" semgrep scan --metrics=off --disable-version-check --error \
+    --config semgrep-regras.yml .
+}
+
+semgrep_atualizar() {
+  rodar "$SEMGREP" python3 scripts/semgrep-regras.py >"$trabalho/regras.yml"
+  cp "$trabalho/regras.yml" "$raiz/semgrep-regras.yml"
 }
 
 trivy_() {
@@ -64,6 +69,7 @@ trivy_() {
 case "$scanner" in
   gitleaks) gitleaks_ ;;
   semgrep) semgrep_ ;;
+  semgrep-atualizar) semgrep_atualizar ;;
   trivy) trivy_ ;;
   *)
     echo "scanner desconhecido: $scanner" >&2
