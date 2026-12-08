@@ -1,6 +1,9 @@
 {
   "realm": "pampasentinel",
   "enabled": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["pt-BR"],
+  "defaultLocale": "pt-BR",
   "roles": {
     "realm": [
       {
