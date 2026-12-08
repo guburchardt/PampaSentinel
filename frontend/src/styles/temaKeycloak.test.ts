@@ -44,6 +44,19 @@ describe('tema de login do Keycloak', () => {
     expect(intrusas).toStrictEqual([])
   })
 
+  test('borda, contorno e sombra também só recebem token', () => {
+    const permitidas = new Set(['solid', 'dashed', 'dotted', 'double', 'inset', 'none', 'calc', 'important', 'px',
+      'rem', 'em', 'auto', 'transparent', 'currentcolor', 'inherit'])
+    const comCor = /^\s*([\w-]*(?:border|outline|shadow)[\w-]*)\s*:\s*([^;]+)/gim
+    const intrusas = [...declaracoes.matchAll(comCor)].flatMap(([, propriedade = '', valor = '']) =>
+      (valor.replace(/var\(--[\w-]+\)/g, '').match(/[a-z][\w-]*/gi) ?? [])
+        .filter((palavra) => !permitidas.has(palavra.toLowerCase()))
+        .map((palavra) => `${propriedade}: ${palavra}`),
+    )
+
+    expect(intrusas).toStrictEqual([])
+  })
+
   test('só usa variáveis de token que existem no tokens.css', () => {
     const usos = estilos.matchAll(/var\((--(?:color|space|type|tracking|radius|font)-[\w-]+)/g)
     const usadas = [...new Set([...usos].map(([, nome = '']) => nome))]
