@@ -1,6 +1,9 @@
+from collections.abc import Iterator
+
 import pytest
 from conftest import TRACE_ID
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
 from app.plataforma.erros import ErroApi, registrar_erros
@@ -61,3 +64,20 @@ def test_erro_com_codigo_proprio(cliente: TestClient) -> None:
     assert resposta.status_code == 401
     assert resposta.json() == {"codigo": "codigo_proprio", "mensagem": "Mensagem própria.", "trace_id": None}
     assert resposta.headers["www-authenticate"] == "Bearer"
+
+
+def test_falha_depois_de_comecar_a_resposta_nao_manda_outra_por_cima() -> None:
+    app = FastAPI()
+    registrar_erros(app)
+
+    def partes() -> Iterator[str]:
+        yield "inicio"
+        raise RuntimeError("quebrou no meio")
+
+    @app.get("/fluxo")
+    def fluxo() -> StreamingResponse:
+        return StreamingResponse(partes())
+
+    # a exceção que chega ao servidor é a original, não a de um segundo http.response.start
+    with pytest.raises(RuntimeError, match="quebrou no meio"):
+        TestClient(app).get("/fluxo")

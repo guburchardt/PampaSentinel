@@ -105,6 +105,21 @@ def test_front_consegue_ler_o_401(cliente: TestClient) -> None:
     assert resposta.headers["access-control-allow-origin"] == ORIGEM
 
 
+def test_front_consegue_ler_o_500(
+    cliente: TestClient, emissor: Emissor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def quebrar(_: object) -> object:
+        raise RuntimeError("falha inesperada")
+
+    monkeypatch.setattr("app.identidade.api.principal_das_claims", quebrar)
+
+    resposta = cliente.get("/api/me", headers={**_bearer(emissor.token()), "Origin": ORIGEM})
+
+    assert resposta.status_code == 500
+    assert resposta.json()["codigo"] == "erro_interno"
+    assert resposta.headers.get("access-control-allow-origin") == ORIGEM
+
+
 def test_toda_rota_protegida_loga_quem_chamou_so_em_hash(
     cliente: TestClient, emissor: Emissor, linhas_de_log: Ler
 ) -> None:

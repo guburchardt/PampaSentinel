@@ -4,7 +4,9 @@ from collections.abc import Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
 from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.plataforma.log import ids_do_trace
 
@@ -42,10 +44,42 @@ async def _erro_http(_: Request, erro: Exception) -> JSONResponse:
 
 
 async def _erro_interno(_: Request, __: Exception) -> JSONResponse:
-    # o log da exceção é do servidor (uvicorn.error), que a recebe de volta depois desta resposta
+    # só responde pelo que quebrar num middleware de fora; o resto já saiu por _ErroInternoPorDentro
     return _resposta(500)
 
 
+class _ErroInternoPorDentro:
+    """Responde o 500 por dentro dos outros middlewares, para a resposta passar pelo CORS.
+
+    A exceção segue adiante: o log dela é de quem está por fora.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        comecou = False
+
+        async def anotar(mensagem: Message) -> None:
+            nonlocal comecou
+            comecou = True
+            await send(mensagem)
+
+        try:
+            await self.app(scope, receive, anotar)
+        except Exception as erro:
+            if not comecou:
+                # o span fecha quando a resposta sai: a falha entra nele antes
+                trace.get_current_span().record_exception(erro)
+                await _resposta(500)(scope, receive, send)
+            raise
+
+
 def registrar_erros(app: FastAPI) -> None:
+    """Chame antes dos outros middlewares: o que entra depois fica por fora e vale para o 500."""
+    app.add_middleware(_ErroInternoPorDentro)
     app.add_exception_handler(HTTPException, _erro_http)
     app.add_exception_handler(Exception, _erro_interno)
