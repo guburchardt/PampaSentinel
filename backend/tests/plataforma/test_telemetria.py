@@ -1,6 +1,7 @@
 """Telemetria contra um coletor OTLP local, que guarda os bytes que saíram do processo."""
 
 import json
+import logging
 import socket
 import threading
 import time
@@ -193,3 +194,15 @@ def test_coletor_fora_nao_derruba_a_api_nem_prende_o_desligamento(estado: str, l
 
         assert time.monotonic() - inicio < 8
     assert all("trace_id" in linha for linha in linhas_de_log())
+
+
+def test_log_de_debug_do_proprio_envio_nao_realimenta_o_envio(coletor: Coletor, linhas_de_log: Ler) -> None:
+    logging.getLogger().setLevel("DEBUG")
+    cliente, desligar = _app(coletor.url)
+
+    cliente.get("/api/itens/1")
+    time.sleep(4)  # API parada: depois do primeiro envio, não há linha nova da aplicação para mandar
+    desligar()
+
+    envios_de_log = [rota for rota, _ in coletor.envios if rota == "/v1/logs"]
+    assert len(envios_de_log) <= 2, f"{len(envios_de_log)} envios de log com a API parada"

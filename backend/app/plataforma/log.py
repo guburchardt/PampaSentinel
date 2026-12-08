@@ -100,8 +100,9 @@ class _LinhaPorOtlp(LoggingHandler):
         self._linha = formatador
 
     def emit(self, record: logging.LogRecord) -> None:
-        # falha de envio logada pelo próprio OpenTelemetry fica só no stdout, para não realimentar o envio
-        if record.name.startswith("opentelemetry"):
+        # o que o próprio envio loga (OpenTelemetry e o urllib3 dele) fica só no stdout: mandado,
+        # geraria o envio seguinte
+        if record.name.startswith(("opentelemetry", "urllib3")):
             return
         pronta = logging.makeLogRecord(
             {
