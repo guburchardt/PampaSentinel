@@ -1,7 +1,8 @@
 """Confere o piso de cobertura de ramos de cada pacote de app/.
 
 Uso, da pasta backend/: pytest --cov --cov-report=json && python scripts/piso_cobertura.py
-Pacote com código e sem nenhum ramo é medido pelas linhas, para não passar sem teste.
+Pacote com ramos precisa do piso nos ramos e no total de linhas e ramos: linha sem teste conta, e linha
+coberta não esconde ramo sem teste. Sem nenhum ramo, é medido pelas linhas.
 """
 
 import json
@@ -24,13 +25,22 @@ def _avaliar(pacote: str, total: dict[str, int], piso: float | None) -> tuple[bo
         return False, f"{pacote}: sem piso maior que 0 em [tool.pampasentinel.cobertura]"
     if total["num_statements"] == 0:
         return True, f"{pacote}: sem linhas executáveis"
-    tipo, feitos, de = "ramos", total["covered_branches"], total["num_branches"]
-    if de == 0:
-        tipo, feitos, de = "linhas", total["covered_lines"], total["num_statements"]
-    percentual = 100 * feitos / de
-    ok = percentual >= piso
+    medidas = [
+        (
+            "linhas",
+            total["covered_lines"] + total["covered_branches"],
+            total["num_statements"] + total["num_branches"],
+        )
+    ]
+    if total["num_branches"]:
+        medidas = [
+            ("ramos", total["covered_branches"], total["num_branches"]),
+            ("linhas e ramos", *medidas[0][1:]),
+        ]
+    ok = all(100 * feitos / de >= piso for _, feitos, de in medidas)
+    texto = ", ".join(f"{100 * feitos / de:.1f}% de {tipo} ({feitos}/{de})" for tipo, feitos, de in medidas)
     situacao = "OK" if ok else "ABAIXO DO PISO"
-    return ok, f"{pacote}: {percentual:.1f}% de {tipo} ({feitos}/{de}), piso {piso}%: {situacao}"
+    return ok, f"{pacote}: {texto}, piso {piso}%: {situacao}"
 
 
 def conferir(relatorio: Path, pyproject: Path, app: Path) -> list[tuple[bool, str]]:
