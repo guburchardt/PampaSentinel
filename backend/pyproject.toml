@@ -1,0 +1,127 @@
+[project]
+name = "pampasentinel-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.165.2",
+    "opentelemetry-api==1.46.1",
+    "pydantic-settings==2.16.4",
+    "structlog==26.1.0",
+    "uvicorn==0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "deptry==0.25.1",
+    "httpx==0.29.0",
+    "import-linter==2.17",
+    "mypy==2.4.1",
+    "pip-audit==2.10.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "vulture==2.16",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "--import-mode=importlib --strict-markers"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+# Piso de cobertura de ramos (%) por pacote de app/, conferido por scripts/piso_cobertura.py
+[tool.pampasentinel.cobertura]
+alertas = 80
+assistente = 80
+conhecimento = 80
+dados = 80
+identidade = 90
+ingestao = 80
+plataforma = 90
+
+[tool.vulture]
+paths = ["app", "scripts"]
+min_confidence = 60
+# usados pelo framework, não por chamada no código
+ignore_decorators = ["@app.get"]
+ignore_names = ["model_config", "handlers"]
+
+[tool.deptry]
+known_first_party = ["app", "scripts"]
+
+[tool.deptry.per_rule_ignores]
+# servidor ASGI: roda pela linha de comando, ninguém importa
+DEP002 = ["uvicorn"]
+# o 404 e o 405 do roteador são a HTTPException do Starlette, que vem com o FastAPI
+DEP003 = ["starlette"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "camadas"
+name = "Camadas dos contextos hexagonais"
+type = "layers"
+layers = ["api", "infrastructure", "application", "domain"]
+containers = ["app.ingestao", "app.alertas", "app.assistente"]
+
+[[tool.importlinter.contracts]]
+id = "nucleo-sem-adaptador"
+name = "domain e application sem plataforma nem biblioteca de borda"
+type = "forbidden"
+source_modules = [
+    "app.ingestao.domain",
+    "app.ingestao.application",
+    "app.alertas.domain",
+    "app.alertas.application",
+    "app.assistente.domain",
+    "app.assistente.application",
+]
+forbidden_modules = ["app.plataforma", "fastapi", "psycopg", "aio_pika", "redis"]
+
+[[tool.importlinter.contracts]]
+id = "contextos-independentes"
+name = "Contextos com schema não se importam"
+type = "independence"
+modules = ["app.ingestao", "app.dados", "app.alertas", "app.conhecimento", "app.assistente"]
+
+[[tool.importlinter.contracts]]
+id = "fachada-identidade"
+name = "De identidade, os contextos importam só a fachada"
+type = "forbidden"
+source_modules = ["app.ingestao", "app.dados", "app.alertas", "app.conhecimento", "app.assistente"]
+forbidden_modules = ["app.identidade.*"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "plataforma-sem-contexto"
+name = "plataforma não importa contexto"
+type = "forbidden"
+source_modules = ["app.plataforma"]
+forbidden_modules = [
+    "app.ingestao",
+    "app.dados",
+    "app.alertas",
+    "app.conhecimento",
+    "app.assistente",
+    "app.identidade",
+]
