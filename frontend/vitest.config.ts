@@ -8,7 +8,7 @@ const piso = { branches: 80 }
 export default mergeConfig(
   viteConfig,
   defineConfig({
-    // O teste de paridade lê o DESIGN.md, na raiz do repo. Sem liberar a pasta, o Vite nega a leitura
+    // Os testes de paridade leem o DESIGN.md e o tema do Keycloak, fora da pasta do app. Sem liberar a pasta, o Vite nega a leitura
     // quando a transformação do teste vem do cache ("Denied ID").
     server: { fs: { allow: ['..'] } },
     test: {
@@ -22,8 +22,8 @@ export default mergeConfig(
         VITE_API_URL: 'http://api.test',
       },
       setupFiles: ['src/test-setup.ts'],
-      // Sem isto o Vitest entrega CSS vazio, e o teste de paridade lê o tokens.css.
-      css: { include: [/tokens\.css/] },
+      // Sem isto o Vitest entrega CSS vazio, e os testes de paridade leem estes arquivos.
+      css: { include: [/(tokens|pampasentinel)\.css/] },
       coverage: {
         provider: 'v8',
         include: ['src/**/*.{ts,tsx}'],

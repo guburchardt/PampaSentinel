@@ -1,0 +1,72 @@
+/* Cópia do frontmatter do DESIGN.md. Mude lá primeiro; tokens.test.ts compara os dois. */
+:root {
+  --font-sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --color-primary: #007A2E;
+  --color-on-primary: #ffffff;
+  --color-primary-hover: #006326;
+  --color-primary-pressed: #004D1D;
+  --color-primary-text: #006326;
+  --color-primary-subtle: #DEF5E5;
+  --color-flag-green: #009B3A;
+  --color-flag-red: #D52B1E;
+  --color-flag-yellow: #FFD400;
+  --color-on-flag-yellow: #161616;
+  --color-ink: #161616;
+  --color-ink-muted: #525252;
+  --color-ink-subtle: #8c8c8c;
+  --color-canvas: #ffffff;
+  --color-surface-1: #f4f4f4;
+  --color-surface-2: #e0e0e0;
+  --color-inverse-canvas: #161616;
+  --color-inverse-surface-1: #262626;
+  --color-inverse-ink: #ffffff;
+  --color-inverse-ink-muted: #c6c6c6;
+  --color-hairline: #e0e0e0;
+  --color-hairline-strong: #161616;
+  --color-semantic-success: #007A2E;
+  --color-semantic-warning: #F1C21B;
+  --color-semantic-error: #da1e28;
+  --color-semantic-info: #0f62fe;
+  --color-severity-1: #F1C21B;
+  --color-on-severity-1: #161616;
+  --color-severity-2: #FF832B;
+  --color-on-severity-2: #161616;
+  --color-severity-3: #A2191F;
+  --color-on-severity-3: #ffffff;
+
+  --type-headline: 400 32px/1.25 var(--font-sans);
+  --tracking-headline: 0;
+  --type-page-title: 400 24px/1.33 var(--font-sans);
+  --tracking-page-title: 0;
+  --type-section-title: 400 20px/1.40 var(--font-sans);
+  --tracking-section-title: 0;
+  --type-body: 400 16px/1.50 var(--font-sans);
+  --tracking-body: 0.16px;
+  --type-body-sm: 400 14px/1.29 var(--font-sans);
+  --tracking-body-sm: 0.16px;
+  --type-body-emphasis: 600 14px/1.29 var(--font-sans);
+  --tracking-body-emphasis: 0.16px;
+  --type-caption: 400 12px/1.33 var(--font-sans);
+  --tracking-caption: 0.32px;
+  --type-button: 400 14px/1.29 var(--font-sans);
+  --tracking-button: 0.16px;
+  --type-data: 400 14px/1.29 var(--font-mono);
+  --tracking-data: 0;
+  --type-metric: 300 42px/1.20 var(--font-sans);
+  --tracking-metric: 0;
+
+  --radius-none: 0px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-pill: 9999px;
+
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+}

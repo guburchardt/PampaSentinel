@@ -1,0 +1,34 @@
+import { describe, expect, test } from 'vitest'
+
+import estilos from '../../../infra/keycloak/themes/pampasentinel/login/resources/css/pampasentinel.css?raw'
+import doTema from '../../../infra/keycloak/themes/pampasentinel/login/resources/css/tokens.css?raw'
+import doFront from './tokens.css?raw'
+import { variaveisCss } from './variaveisCss'
+
+const front = variaveisCss(doFront)
+
+/** Só o que está dentro das chaves: seletor como #kc-login não é valor. */
+const declaracoes = [...estilos.matchAll(/\{([^{}]*)\}/g)].map(([, corpo]) => corpo).join('\n')
+
+describe('tema de login do Keycloak', () => {
+  test('tem as mesmas variáveis e valores do tokens.css do front', () => {
+    expect(Object.keys(front).length).toBeGreaterThan(60)
+    expect(
+      variaveisCss(doTema),
+      'Tema desatualizado. Rode na raiz: cp frontend/src/styles/tokens.css infra/keycloak/themes/pampasentinel/login/resources/css/tokens.css',
+    ).toStrictEqual(front)
+  })
+
+  test('não escreve cor à mão', () => {
+    expect(declaracoes).not.toBe('')
+    expect(declaracoes.match(/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(|\b(white|black)\b(?!-)/gi)).toBeNull()
+  })
+
+  test('só usa variáveis de token que existem no tokens.css', () => {
+    const usos = estilos.matchAll(/var\((--(?:color|space|type|tracking|radius|font)-[\w-]+)/g)
+    const usadas = [...new Set([...usos].map(([, nome = '']) => nome))]
+
+    expect(usadas).toContain('--color-primary')
+    expect(usadas.filter((nome) => !(nome in front))).toStrictEqual([])
+  })
+})

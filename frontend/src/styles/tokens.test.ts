@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import design from '../../../DESIGN.md?raw'
 import css from './tokens.css?raw'
+import { variaveisCss } from './variaveisCss'
 
 type Grupo = Record<string, string>
 
@@ -50,9 +51,7 @@ function variaveisEsperadas(): Grupo {
   ]) as Grupo
 }
 
-const declaradas: Grupo = Object.fromEntries(
-  [...css.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map(([, c = '', v = '']) => [c, v.trim()]),
-)
+const declaradas: Grupo = variaveisCss(css)
 
 describe('tokens.css', () => {
   test('o frontmatter do DESIGN.md foi lido por inteiro', () => {

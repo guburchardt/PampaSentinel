@@ -68,6 +68,7 @@ services:
       - "127.0.0.1:8190:8080"
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
+      - ./keycloak/themes/pampasentinel:/opt/keycloak/themes/pampasentinel:ro
     healthcheck:
       # A imagem não tem curl; comando do guia de health do Keycloak, na porta de gerência (não publicada).
       test:

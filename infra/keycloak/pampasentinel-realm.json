@@ -1,5 +1,7 @@
 {
   "realm": "pampasentinel",
+  "displayName": "PampaSentinel",
+  "loginTheme": "pampasentinel",
   "enabled": true,
   "internationalizationEnabled": true,
   "supportedLocales": ["pt-BR"],
