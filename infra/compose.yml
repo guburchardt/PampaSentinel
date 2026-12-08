@@ -1,7 +1,10 @@
 # Infra de dev. Da raiz: docker compose --env-file .env -f infra/compose.yml up -d --wait --wait-timeout 180
+# Observabilidade: mais --profile obs.
 # O include lê o .env da raiz também nos comandos sem --env-file (ps, stop, port).
 name: pampasentinel
 
 include:
   - path: compose.servicos.yml
+    env_file: ../.env
+  - path: compose.obs.yml
     env_file: ../.env
