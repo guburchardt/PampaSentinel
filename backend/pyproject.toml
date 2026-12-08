@@ -6,6 +6,7 @@ dependencies = [
     "fastapi==0.165.2",
     "opentelemetry-api==1.46.1",
     "pydantic-settings==2.16.4",
+    "pyjwt[crypto]==2.15.1",
     "structlog==26.1.0",
     "uvicorn==0.56.0",
 ]
@@ -60,9 +61,9 @@ plataforma = 90
 [tool.vulture]
 paths = ["app", "scripts"]
 min_confidence = 60
-# usados pelo framework, não por chamada no código
-ignore_decorators = ["@app.get"]
-ignore_names = ["model_config", "handlers"]
+# usados pelo framework (decorator, config, serialização da resposta), não por chamada no código
+ignore_decorators = ["@app.get", "@router.get"]
+ignore_names = ["model_config", "handlers", "organizacao_id"]
 
 [tool.deptry]
 known_first_party = ["app", "scripts"]
@@ -70,8 +71,8 @@ known_first_party = ["app", "scripts"]
 [tool.deptry.per_rule_ignores]
 # servidor ASGI: roda pela linha de comando, ninguém importa
 DEP002 = ["uvicorn"]
-# o 404 e o 405 do roteador são a HTTPException do Starlette, que vem com o FastAPI
-DEP003 = ["starlette"]
+# vêm com o FastAPI: o 404 e o 405 do roteador são a HTTPException do Starlette; Field é do Pydantic
+DEP003 = ["pydantic", "starlette"]
 
 [tool.importlinter]
 root_package = "app"

@@ -16,15 +16,29 @@ _ERROS = {
 _OUTRO = ("erro_http", "Não foi possível atender a requisição.")
 
 
-def _resposta(status: int, headers: Mapping[str, str] | None = None) -> JSONResponse:
-    codigo, mensagem = _ERROS.get(status, _OUTRO)
+class ErroApi(HTTPException):
+    """Erro de uma rota, com código e mensagem próprios."""
+
+    def __init__(
+        self, status: int, codigo: str, mensagem: str, headers: Mapping[str, str] | None = None
+    ) -> None:
+        super().__init__(status_code=status, headers=headers)
+        self.codigo = codigo
+        self.mensagem = mensagem
+
+
+def _resposta(
+    status: int, headers: Mapping[str, str] | None = None, erro: ErroApi | None = None
+) -> JSONResponse:
+    codigo, mensagem = (erro.codigo, erro.mensagem) if erro else _ERROS.get(status, _OUTRO)
     corpo = {"codigo": codigo, "mensagem": mensagem, "trace_id": ids_do_trace()[0]}
     return JSONResponse(corpo, status_code=status, headers=headers)
 
 
 async def _erro_http(_: Request, erro: Exception) -> JSONResponse:
     assert isinstance(erro, HTTPException)
-    return _resposta(erro.status_code, erro.headers)
+    proprio = erro if isinstance(erro, ErroApi) else None
+    return _resposta(erro.status_code, erro.headers, proprio)
 
 
 async def _erro_interno(_: Request, __: Exception) -> JSONResponse:

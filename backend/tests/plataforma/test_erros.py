@@ -3,7 +3,7 @@ from conftest import TRACE_ID
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from app.plataforma.erros import registrar_erros
+from app.plataforma.erros import ErroApi, registrar_erros
 
 
 @pytest.fixture
@@ -18,6 +18,10 @@ def cliente() -> TestClient:
     @app.get("/recusa")
     def recusa() -> None:
         raise HTTPException(418, detail="detalhe interno", headers={"X-Motivo": "teste"})
+
+    @app.get("/proprio")
+    def proprio() -> None:
+        raise ErroApi(401, "codigo_proprio", "Mensagem própria.", {"WWW-Authenticate": "Bearer"})
 
     return TestClient(app, raise_server_exceptions=False)
 
@@ -49,3 +53,11 @@ def test_headers_do_erro_sao_preservados(cliente: TestClient) -> None:
 
 def test_trace_id_do_span_vai_no_corpo(cliente: TestClient, span: None) -> None:
     assert cliente.get("/nao-existe").json()["trace_id"] == TRACE_ID
+
+
+def test_erro_com_codigo_proprio(cliente: TestClient) -> None:
+    resposta = cliente.get("/proprio")
+
+    assert resposta.status_code == 401
+    assert resposta.json() == {"codigo": "codigo_proprio", "mensagem": "Mensagem própria.", "trace_id": None}
+    assert resposta.headers["www-authenticate"] == "Bearer"
