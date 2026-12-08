@@ -310,7 +310,8 @@ ordem diferente da desta lista; D11 é o modo autônomo do Maestri e D12, as por
 
 ## 17. Em aberto
 
-- **Provedor do LLM hospedado** do protótipo. Está em `PARA_GUSTAVO.md`.
+- **Adaptador do LLM hospedado.** O provedor é o Claude (API da Anthropic), decidido em 2026-12-08. Falta escolher,
+  no spike da rodada 3, entre o SDK da Anthropic e o endpoint compatível com OpenAI.
 - **Modelo de embedding local.** Escolha no spike, com um conjunto pequeno de avaliação em português.
 - **Forma do contexto `conhecimento`** (hexagonal completo ou enxuto) e do `identidade`.
 - **Dono dos filtros salvos** e da tabela de organizações e municípios visíveis.

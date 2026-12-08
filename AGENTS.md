@@ -14,7 +14,9 @@ demográficos e de ocorrências em um painel de consulta, um painel de alertas e
 - Autenticação: Keycloak (OIDC, Authorization Code + PKCE). A API valida o JWT; a autorização fica na API e no RLS.
 - RAG: busca híbrida (`tsvector` em português + pgvector, fusão por RRF) com embedding local (modelo definido no spike).
   GraphRAG fica fora até o dataset de avaliação pedir.
-- LLM no protótipo: hospedado, por endpoint compatível com OpenAI definido em env. Provedor: <a preencher>.
+- LLM no protótipo: hospedado, Claude (API da Anthropic), configurado por env (nomes em `.env.example`). Use
+  `claude-haiku-5-5` nos testes rápidos e `claude-sonnet-5-5` nos testes finais. A forma do adaptador (SDK da Anthropic
+  ou endpoint compatível com OpenAI) sai do spike da rodada 3.
 - Observabilidade: OpenTelemetry, Prometheus, Loki, Tempo e Grafana (profile `obs` do compose). Trace do agente no
   LangSmith Cloud, só no protótipo.
 - Visual: `DESIGN.md` na raiz (a criar), a partir do da IBM no awesome-design-md, com as cores gaúchas.
