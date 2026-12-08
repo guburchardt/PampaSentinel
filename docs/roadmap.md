@@ -174,8 +174,10 @@ manda.
 
 **Dependências**
 - Rodadas 1 e 2.
-- Provedor do LLM hospedado e chaves do LLM e do LangSmith Cloud: ações do Gustavo, registradas em
-  `PARA_GUSTAVO.md`, que também diz o que fazer se elas faltarem.
+- LLM: Claude pela API da Anthropic (`claude-haiku-5-5` nos testes rápidos, `claude-sonnet-5-5` nos finais). A chave
+  está no `.env` desde 2026-12-08 e vale 7 dias.
+- Chave do LangSmith Cloud e renovação da chave do Claude: ações do Gustavo, registradas em `PARA_GUSTAVO.md`, que
+  também diz o que fazer se elas faltarem.
 
 **Riscos**
 - OpenUI Lang válido com o modelo escolhido (não verificado).
