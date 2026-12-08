@@ -57,6 +57,8 @@ function abrir(gestor: UserManager, caminho = '/alertas') {
 
 const assentar = () => act(() => new Promise((ok) => setTimeout(ok, 20)))
 const nome = () => screen.queryByTestId('nome')?.textContent
+const telaDeErro = () => screen.queryByRole('alert')?.textContent
+const MENSAGEM = 'Não foi possível conectar ao serviço de login.'
 
 afterEach(() => {
   window.history.replaceState(null, '', '/')
@@ -85,6 +87,48 @@ describe('sem sessão', () => {
 
     expect(entrar).toHaveBeenCalledOnce()
     expect(nome()).toBeUndefined()
+  })
+
+  /** Biblioteca real, rede recusada: é o que o navegador vê com o Keycloak parado. */
+  test.each(['/alertas', '/callback?code=abc&state=xyz'])(
+    'Keycloak fora ao abrir %s mostra o erro, sem laço',
+    async (caminho) => {
+      window.history.replaceState(null, '', caminho)
+      const rede = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('Failed to fetch')))
+      vi.stubGlobal('fetch', rede)
+
+      abrir(new UserManager(configuracaoOidc()), window.location.pathname)
+      await assentar()
+      const tentativas = rede.mock.calls.length
+      await assentar()
+
+      expect(telaDeErro()).toBe(MENSAGEM)
+      expect(nome()).toBeUndefined()
+      expect(tentativas).toBeGreaterThan(0)
+      expect(rede.mock.calls).toHaveLength(tentativas)
+    },
+  )
+
+  test('Tentar de novo recarrega a página', async () => {
+    const { gestor, entrar } = gestorFalso()
+    entrar.mockRejectedValue(new Error('Keycloak fora do ar'))
+    const recarregar = vi.spyOn(window.history, 'go').mockImplementation(() => undefined)
+    abrir(gestor)
+    await assentar()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+    expect(recarregar).toHaveBeenCalledExactlyOnceWith(0)
+    recarregar.mockRestore()
+  })
+
+  test('indo ao login não pisca a tela de erro', async () => {
+    const { gestor } = gestorFalso()
+
+    abrir(gestor)
+    await assentar()
+
+    expect(telaDeErro()).toBeUndefined()
   })
 })
 
@@ -154,6 +198,7 @@ describe('com sessão', () => {
     await assentar()
 
     expect(entrar).not.toHaveBeenCalled()
+    expect(telaDeErro()).toBe(MENSAGEM)
   })
 })
 
@@ -173,6 +218,7 @@ describe('callback', () => {
     expect(entrar).toHaveBeenCalledOnce()
     expect(nome()).toBeUndefined()
     expect(busca).not.toHaveBeenCalled()
+    expect(telaDeErro()).toBeUndefined()
   })
 
   /** Fluxo real da biblioteca: só a rede é falsa. Ela avisa o login antes do onSigninCallback. */

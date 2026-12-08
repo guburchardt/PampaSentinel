@@ -5,6 +5,7 @@ import { matchPath, useLocation, useNavigate } from 'react-router'
 
 import { buscarNome } from '../api/cliente'
 import { ABAS } from '../components/abas'
+import { ErroDeLogin } from './ErroDeLogin'
 import { CAMINHO_CALLBACK } from './oidc'
 
 type Conta = { nome: string; sair: () => void }
@@ -42,12 +43,10 @@ function Guarda({ children }: { children: Filhos }) {
   const nome = useNome(isAuthenticated ? auth.user?.access_token : undefined)
 
   // activeNavigator: durante o Sair o usuário já saiu da memória e não se entra de novo.
+  const semSessao = !isLoading && !isAuthenticated && !activeNavigator
   // Falha ao redirecionar não se repete; callback recusado começa um login novo (D21).
-  const deveEntrar =
-    !isLoading &&
-    !isAuthenticated &&
-    !activeNavigator &&
-    (!error || error.source === 'signinCallback')
+  const falhou = error !== undefined && error.source !== 'signinCallback'
+  const deveEntrar = semSessao && !falhou
 
   const entrar = useEffectEvent(() => void auth.signinRedirect({ state: { voltarPara: pathname } }))
 
@@ -55,6 +54,7 @@ function Guarda({ children }: { children: Filhos }) {
     if (deveEntrar) entrar()
   }, [deveEntrar])
 
+  if (semSessao && falhou) return <ErroDeLogin />
   // A biblioteca marca o login antes do onSigninCallback: montar o app ainda no /callback faria
   // a rota curinga redirecionar por cima da aba pedida.
   if (!isAuthenticated || matchPath(CAMINHO_CALLBACK, pathname)) return null
