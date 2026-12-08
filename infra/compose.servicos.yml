@@ -1,0 +1,85 @@
+# Segredo só por environment, com ${VAR:?}. Nunca env_file no serviço: levaria o .env inteiro ao container.
+services:
+  postgres:
+    build: ./postgres
+    image: pampasentinel/postgres:18-3.7-pgvector
+    environment:
+      POSTGRES_USER: pampa_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_SENHA:?defina DB_ADMIN_SENHA no .env da raiz (scripts/env-dev.sh)}
+      POSTGRES_DB: ${DB_NOME:?defina DB_NOME no .env da raiz (scripts/env-dev.sh)}
+    ports:
+      - "127.0.0.1:${DB_PORTA:-5442}:5432"
+    volumes:
+      - postgres_dados:/var/lib/postgresql
+    healthcheck:
+      # -h força TCP: o servidor temporário do initdb só escuta no socket e passaria por pronto.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pampa_admin", "-d", "${DB_NOME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine@sha256:74a59d9520d8b80f11871ba942e8a63645050b6500b5b74c22475c91ac4ad089
+    # O nome do nó vem do hostname; sem fixá-lo, recriar o container perde os dados do volume.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USUARIO:?defina RABBITMQ_USUARIO no .env da raiz (scripts/env-dev.sh)}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_SENHA:?defina RABBITMQ_SENHA no .env da raiz (scripts/env-dev.sh)}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORTA:-5682}:5672"
+      - "127.0.0.1:15682:15672"
+    volumes:
+      - rabbitmq_dados:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 15s
+      retries: 10
+      start_period: 40s
+
+  redis:
+    image: redis:8.8.5-alpine@sha256:32fb980644407920ae4a8879ae4a92146b118f8efe9f512647f6700bfca01ca4
+    environment:
+      REDIS_SENHA: ${REDIS_SENHA:?defina REDIS_SENHA no .env da raiz (scripts/env-dev.sh)}
+    # Passa de novo pelo entrypoint da imagem, que é quem troca o root pelo usuário redis.
+    command: ["sh", "-c", "exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_SENHA\""]
+    ports:
+      - "127.0.0.1:6390:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_SENHA\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USUARIO:?defina KEYCLOAK_ADMIN_USUARIO no .env da raiz (scripts/env-dev.sh)}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_SENHA:?defina KEYCLOAK_ADMIN_SENHA no .env da raiz (scripts/env-dev.sh)}
+      KC_HOSTNAME: http://localhost:8190
+      KC_HEALTH_ENABLED: "true"
+      # Lidas pelo import do realm.
+      KEYCLOAK_DEV_USUARIO: ${KEYCLOAK_DEV_USUARIO:?defina KEYCLOAK_DEV_USUARIO no .env da raiz (scripts/env-dev.sh)}
+      KEYCLOAK_DEV_SENHA: ${KEYCLOAK_DEV_SENHA:?defina KEYCLOAK_DEV_SENHA no .env da raiz (scripts/env-dev.sh)}
+    ports:
+      - "127.0.0.1:8190:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      # A imagem não tem curl; comando do guia de health do Keycloak, na porta de gerência (não publicada).
+      test:
+        - CMD
+        - bash
+        - -c
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"
+      interval: 5s
+      timeout: 5s
+      retries: 18
+      start_period: 90s
+
+volumes:
+  postgres_dados:
+  rabbitmq_dados:
