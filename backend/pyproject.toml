@@ -31,6 +31,32 @@ dev = [
 
 [tool.uv]
 package = false
+# Quarentena de versão recém-publicada (D26). As isenções abaixo são as versões fixadas que ainda não
+# tinham 7 dias: cada data admite só até o envio daquela versão, nunca uma mais nova.
+# Prazo: 2026-12-14T13:57Z. Depois disso, apagar a tabela de isenções e rodar `uv lock`.
+exclude-newer = "7 days"
+
+[tool.uv.exclude-newer-package]
+cryptography = "2026-12-04T04:11:00Z"
+fastapi = "2026-12-05T12:54:00Z"
+filelock = "2026-12-04T18:21:00Z"
+idna = "2026-12-04T01:42:00Z"
+opentelemetry-api = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-http-transport = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-otlp-common = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-otlp-proto-common = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-otlp-proto-http = "2026-12-04T21:27:00Z"
+opentelemetry-instrumentation = "2026-12-04T21:32:00Z"
+opentelemetry-instrumentation-asgi = "2026-12-04T21:32:00Z"
+opentelemetry-instrumentation-fastapi = "2026-12-04T21:33:00Z"
+opentelemetry-instrumentation-logging = "2026-12-04T21:33:00Z"
+opentelemetry-proto = "2026-12-04T21:27:00Z"
+opentelemetry-sdk = "2026-12-04T21:27:00Z"
+opentelemetry-semantic-conventions = "2026-12-04T21:27:00Z"
+opentelemetry-util-http = "2026-12-04T21:33:00Z"
+pydantic-settings = "2026-12-03T10:50:00Z"
+sqlalchemy = "2026-12-04T23:17:00Z"
+uvicorn = "2026-12-07T13:57:00Z"
 
 [tool.ruff]
 target-version = "py312"
