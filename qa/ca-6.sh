@@ -31,9 +31,9 @@ fi
 
 # Confere presença de arquivo(s) de teste Playwright em frontend/e2e/
 shopt -s nullglob
-E2E_FILES=("$ROOT_DIR"/frontend/e2e/*.spec.ts "$ROOT_DIR"/frontend/e2e/*.test.ts)
+E2E_FILES=("$ROOT_DIR"/frontend/e2e/*.e2e.ts)
 shopt -u nullglob
-(( ${#E2E_FILES[@]} > 0 )) || fail CA6-E2E "nenhum arquivo *.spec.ts encontrado em frontend/e2e/"
+(( ${#E2E_FILES[@]} > 0 )) || fail CA6-E2E "nenhum arquivo *.e2e.ts encontrado em frontend/e2e/"
 
 # Confere cobertura dos invariantes de storage/cookies/PKCE/a11y nos testes E2E
 E2E_SRC="$(cat "${E2E_FILES[@]}")"
@@ -57,6 +57,14 @@ if ! flock ~/.cache/maestri-pesado.lock \
   systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
   bash -c "cd '$ROOT_DIR/frontend' && pnpm e2e"; then
   fail CA6-E2E "cd frontend && pnpm e2e falhou"
+fi
+
+# Provas do QA (qa/ca-6-extra.spec.cjs). Sem a de senha errada: o E2E acima já gastou a do minuto.
+if ! flock ~/.cache/maestri-pesado.lock \
+  systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
+  bash -c "cd '$ROOT_DIR/frontend' && NODE_PATH=\$PWD/node_modules pnpm exec playwright test \
+    -c ../qa/ca-6-extra.config.cjs --grep-invert @senha-errada"; then
+  fail CA6-EXTRA "provas do QA em qa/ca-6-extra.spec.cjs falharam"
 fi
 
 pass CA6-E2E "E2E Playwright do CA-6 passou (PKCE S256, 6 abas, sem token em storage/cookies, logout, a11y)"
