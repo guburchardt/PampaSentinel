@@ -1,4 +1,4 @@
-"""Log em JSON, uma linha por evento, no stdout. Dono dos campos e do que nunca entra no log.
+"""Log em JSON, uma linha por evento, no stdout e, na API, também por OTLP. Dono dos campos.
 
 De uma exceção saem o tipo e a pilha (arquivo, linha e função), sem a mensagem nem o código-fonte:
 os dois podem carregar token, senha ou dado pessoal.
@@ -11,11 +11,15 @@ import re
 import sys
 import threading
 import traceback
+from collections.abc import Callable
+from functools import partial
 from types import TracebackType
 from typing import Any
 
 import structlog
 from opentelemetry import trace
+from opentelemetry.instrumentation.logging.handler import LoggingHandler
+from opentelemetry.sdk.logs import LoggerProvider
 from structlog.typing import EventDict, Processor, WrappedLogger
 
 # Última barreira, sobre a linha pronta: nome do header, credencial Bearer e JWT.
@@ -68,34 +72,70 @@ def excecao_no_loop(_: asyncio.AbstractEventLoop, contexto: dict[str, Any]) -> N
     logging.getLogger(__name__).error("excecao_no_loop", exc_info=contexto.get("exception"))
 
 
-def configurar_log(servico: str, nivel: str) -> None:
-    """Manda para o stdout, em JSON, o structlog, o logging padrão, os avisos e o que não foi tratado."""
-    comuns: list[Processor] = [
+def _comuns(servico: str) -> list[Processor]:
+    return [
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso", utc=True, key="timestamp"),
         _contexto(servico),
     ]
+
+
+def _formatador(servico: str) -> logging.Formatter:
+    return structlog.stdlib.ProcessorFormatter(
+        foreign_pre_chain=_comuns(servico),
+        processors=[
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            _resumir_excecao,
+            _renderizar,
+        ],
+    )
+
+
+class _LinhaPorOtlp(LoggingHandler):
+    """Manda só a linha pronta: do registro original, o handler levaria a mensagem da exceção e a pilha."""
+
+    def __init__(self, provedor: LoggerProvider, formatador: logging.Formatter) -> None:
+        super().__init__(logger_provider=provedor)
+        self._linha = formatador
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # falha de envio logada pelo próprio OpenTelemetry fica só no stdout, para não realimentar o envio
+        if record.name.startswith("opentelemetry"):
+            return
+        pronta = logging.makeLogRecord(
+            {
+                "name": record.name,
+                "levelno": record.levelno,
+                "levelname": record.levelname,
+                "created": record.created,
+                "msg": self._linha.format(record),
+            }
+        )
+        super().emit(pronta)
+
+
+def enviar_log_por_otlp(provedor: LoggerProvider, servico: str) -> Callable[[], None]:
+    """Segundo handler na raiz, com a mesma linha JSON do stdout. Devolve como retirá-lo."""
+    raiz = logging.getLogger()
+    envio = _LinhaPorOtlp(provedor, _formatador(servico))
+    raiz.addHandler(envio)
+    return partial(raiz.removeHandler, envio)
+
+
+def configurar_log(servico: str, nivel: str) -> None:
+    """Manda para o stdout, em JSON, o structlog, o logging padrão, os avisos e o que não foi tratado."""
     structlog.configure(
         processors=[
             structlog.stdlib.filter_by_level,
-            *comuns,
+            *_comuns(servico),
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],
         wrapper_class=structlog.stdlib.BoundLogger,
         logger_factory=structlog.stdlib.LoggerFactory(),
     )
     saida = logging.StreamHandler(sys.stdout)
-    saida.setFormatter(
-        structlog.stdlib.ProcessorFormatter(
-            foreign_pre_chain=comuns,
-            processors=[
-                structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                _resumir_excecao,
-                _renderizar,
-            ],
-        )
-    )
+    saida.setFormatter(_formatador(servico))
     raiz = logging.getLogger()
     raiz.handlers = [saida]
     raiz.setLevel(nivel)

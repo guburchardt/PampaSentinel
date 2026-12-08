@@ -1,11 +1,14 @@
 """GET /api/me no app real, sem substituir nada na fronteira do gate de autenticação."""
 
+import hashlib
 import time
 from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
 from identidade.emissor import ORG, SUB, Emissor, nova_chave
+
+from app.main import app
 
 Ler = Callable[[], list[dict[str, object]]]
 ORIGEM = "http://localhost:5173"
@@ -100,3 +103,35 @@ def test_front_consegue_ler_o_401(cliente: TestClient) -> None:
     resposta = cliente.get("/api/me", headers={"Origin": ORIGEM})
 
     assert resposta.headers["access-control-allow-origin"] == ORIGEM
+
+
+def test_toda_rota_protegida_loga_quem_chamou_so_em_hash(
+    cliente: TestClient, emissor: Emissor, linhas_de_log: Ler
+) -> None:
+    protegidas = [
+        caminho
+        for caminho, operacoes in app.openapi()["paths"].items()
+        if "get" in operacoes and operacoes["get"].get("security")
+    ]
+    assert "/api/me" in protegidas
+    for caminho in protegidas:
+        cliente.get(caminho, headers=_bearer(emissor.token()))
+
+    linhas = linhas_de_log()
+    requisicoes = [linha for linha in linhas if linha["event"] == "http_requisicao"]
+
+    esperado = hashlib.sha256(SUB.encode()).hexdigest()[:16]
+    assert [r.get("usuario_hash") for r in requisicoes] == [esperado] * len(protegidas)
+    assert SUB not in str(linhas) and "operador.dev" not in str(linhas)
+    assert emissor.buscas == 1
+
+
+def test_recusado_nao_leva_usuario_no_log_e_o_envelope_tem_o_trace_id_da_linha(
+    cliente: TestClient, emissor: Emissor, linhas_de_log: Ler
+) -> None:
+    resposta = cliente.get("/api/me", headers=_bearer(emissor.token(exp=int(time.time()) - 600)))
+
+    (linha,) = [linha for linha in linhas_de_log() if linha["event"] == "http_requisicao"]
+
+    assert resposta.status_code == 401 and "usuario_hash" not in linha
+    assert len(resposta.json()["trace_id"]) == 32 and resposta.json()["trace_id"] == linha["trace_id"]

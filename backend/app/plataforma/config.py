@@ -26,6 +26,9 @@ class Config(BaseSettings):
     # só a migração usa; os processos da aplicação sobem sem ela
     db_admin_senha: SecretStr = SecretStr("")
 
+    # vazio: nada é exportado, e o trace_id continua no log
+    otel_exporter_otlp_endpoint: str = ""
+
     @property
     def lista_de_origens_cors(self) -> list[str]:
         return [origem.strip() for origem in self.cors_origens.split(",") if origem.strip()]

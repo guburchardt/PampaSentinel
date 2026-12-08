@@ -1,6 +1,7 @@
 """A API como o CA-7 e o CA-9 a rodam: uvicorn de verdade, stdout e stderr juntos, SIGTERM."""
 
 import json
+import re
 import signal
 import socket
 import subprocess
@@ -38,7 +39,8 @@ def test_toda_linha_e_json_e_sigterm_encerra_a_api() -> None:
     try:
         base = f"http://127.0.0.1:{porta}"
         assert _esperar_resposta(f"{base}/health/live", processo).status_code == 200
-        httpx.get(f"{base}/nao-existe?segredo=abc", headers={"Authorization": "Bearer abc.def"})
+        for _ in range(2):
+            httpx.get(f"{base}/nao-existe?segredo=abc", headers={"Authorization": "Bearer abc.def"})
         processo.send_signal(signal.SIGTERM)
         saida, _ = processo.communicate(timeout=10)
     finally:
@@ -52,3 +54,8 @@ def test_toda_linha_e_json_e_sigterm_encerra_a_api() -> None:
     assert all("trace_id" in linha for linha in linhas)
     assert {"pronto", "encerrado"} <= {linha["event"] for linha in linhas}
     assert "segredo=abc" not in saida and "authorization" not in saida.lower()
+    assert "nao-existe" not in saida
+    requisicoes = [linha for linha in linhas if linha["event"] == "http_requisicao"]
+    assert [(r["rota"], r["status"]) for r in requisicoes] == [("/health/live", 200), *[(None, 404)] * 2]
+    ids = [r["trace_id"] for r in requisicoes]
+    assert all(re.fullmatch(r"[0-9a-f]{32}", i) for i in ids) and len(set(ids)) == 3

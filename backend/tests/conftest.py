@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import os
 import sys
 import threading
 from collections.abc import Callable, Iterator
@@ -10,6 +11,9 @@ from opentelemetry import trace
 from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
 
 from app.plataforma.log import configurar_log
+
+# a suíte nunca exporta para o Collector configurado no .env de quem a roda
+os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
 
 TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
 SPAN_ID = "b7ad6b7169203331"
