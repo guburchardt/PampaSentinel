@@ -13,7 +13,7 @@ cleanup() {
     wait "$LISTENER_PID" 2>/dev/null || true
   fi
   if (( STOPPED_PG == 1 )) && [[ -f "$COMPOSE_FILE" ]]; then
-    dc_env up -d --wait --wait-timeout 180 postgres >/dev/null 2>&1 || true
+    dc_env up -d --force-recreate --wait --wait-timeout 180 postgres >/dev/null 2>&1 || true
   fi
   for d in "${TMP_DIRS[@]:-}"; do
     [[ -n "$d" ]] && rm -rf "$d"
@@ -74,24 +74,30 @@ for svc in postgres rabbitmq redis keycloak; do
 done
 pass CA1-EX3 "segundo up idempotente sem recriar containers"
 
-# CA1-ADV1: .env com KEYCLOAK_ADMIN_SENHA vazia deve falhar antes de subir nomeando a variável
-TMP_ADV1="$(mktemp -d)"
-TMP_DIRS+=("$TMP_ADV1")
-cp -a "$ROOT_DIR/infra" "$TMP_ADV1/infra"
-grep -v '^KEYCLOAK_ADMIN_SENHA=' "$ENV_FILE" > "$TMP_ADV1/.env"
-printf 'KEYCLOAK_ADMIN_SENHA=\n' >> "$TMP_ADV1/.env"
+# CA1-ADV1: .env com KEYCLOAK_ADMIN_SENHA vazia ou ausente falha nomeando a variável, sem criar container.
+# O load_env exporta o .env no shell, e o shell vence o arquivo na interpolação: o up roda sem a variável exportada.
+for caso in vazia ausente; do
+  TMP_ADV1="$(mktemp -d)"
+  TMP_DIRS+=("$TMP_ADV1")
+  cp -a "$ROOT_DIR/infra" "$TMP_ADV1/infra"
+  grep -v '^KEYCLOAK_ADMIN_SENHA=' "$ENV_FILE" > "$TMP_ADV1/.env"
+  [[ "$caso" == vazia ]] && printf 'KEYCLOAK_ADMIN_SENHA=\n' >> "$TMP_ADV1/.env"
+  projeto="pampasentinel_ca1_adv1_$caso"
 
-ADV1_OUT="$(docker compose -p pampasentinel_ca1_adv1 --env-file "$TMP_ADV1/.env" -f "$TMP_ADV1/infra/compose.yml" up -d 2>&1)" && {
-  docker compose -p pampasentinel_ca1_adv1 -f "$TMP_ADV1/infra/compose.yml" down -v >/dev/null 2>&1 || true
-  fail CA1-ADV1 "compose up com KEYCLOAK_ADMIN_SENHA vazia saiu com 0"
-}
-docker compose -p pampasentinel_ca1_adv1 -f "$TMP_ADV1/infra/compose.yml" down -v >/dev/null 2>&1 || true
-if ! printf '%s' "$ADV1_OUT" | grep -q 'KEYCLOAK_ADMIN_SENHA'; then
-  fail CA1-ADV1 "mensagem de erro não nomeou KEYCLOAK_ADMIN_SENHA: $ADV1_OUT"
-fi
-pass CA1-ADV1 "KEYCLOAK_ADMIN_SENHA vazia recusada nomeando a variável"
+  ADV1_RC=0
+  ADV1_OUT="$(env -u KEYCLOAK_ADMIN_SENHA docker compose -p "$projeto" --env-file "$TMP_ADV1/.env" \
+    -f "$TMP_ADV1/infra/compose.yml" up -d 2>&1)" || ADV1_RC=$?
+  criados="$(docker ps -aq --filter "label=com.docker.compose.project=$projeto")"
+  docker compose -p "$projeto" -f "$TMP_ADV1/infra/compose.yml" down -v >/dev/null 2>&1 || true
+  (( ADV1_RC != 0 )) || fail CA1-ADV1 "compose up com KEYCLOAK_ADMIN_SENHA $caso saiu com 0"
+  [[ -z "$criados" ]] || fail CA1-ADV1 "KEYCLOAK_ADMIN_SENHA $caso: container criado antes da recusa"
+  printf '%s' "$ADV1_OUT" | grep -q 'KEYCLOAK_ADMIN_SENHA' \
+    || fail CA1-ADV1 "KEYCLOAK_ADMIN_SENHA $caso: erro não nomeou a variável: $ADV1_OUT"
+  pass CA1-ADV1 "KEYCLOAK_ADMIN_SENHA $caso recusada nomeando a variável, 0 containers"
+done
 
 # CA1-ADV2: porta 5442 ocupada faz up falhar citando 5442 sem fallback
+printf '[INFO] %s parando postgres\n' "$(date +%T)"
 dc stop postgres >/dev/null
 STOPPED_PG=1
 wait_port_free 5442 15 || fail CA1-ADV2 "porta 5442 não ficou livre após stop postgres"
@@ -118,8 +124,11 @@ fi
 kill "$LISTENER_PID" 2>/dev/null || true
 wait "$LISTENER_PID" 2>/dev/null || true
 LISTENER_PID=""
-dc_env up -d --wait --wait-timeout 180 postgres >/dev/null || fail CA1-ADV2 "falha ao religar postgres após teste da porta"
+# O start que falhou na porta deixa o container sem rede (QA-R1-C-1): o up seguinte sai 0 sem publicar a 5442.
+dc_env up -d --force-recreate --wait --wait-timeout 180 postgres >/dev/null || fail CA1-ADV2 "falha ao religar postgres após teste da porta"
+check_port postgres 5432 5442
 STOPPED_PG=0
+printf '[INFO] %s postgres healthy de novo\n' "$(date +%T)"
 pass CA1-ADV2 "porta 5442 ocupada falha citando 5442 sem fallback"
 
 # CA1-ADV3: senhas do .env não aparecem no repositório rastreado
