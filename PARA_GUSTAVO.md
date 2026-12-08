@@ -12,6 +12,15 @@ Ações que só o Gustavo pode fazer. Fonte única; o second brain só aponta pa
 - [ ] Rever as decisões que o Maestro tomar no seu lugar (Gate 1 e PERGUNTAS DE PRODUTO de cada rodada, arquivadas em
       `docs/specs/`). O que você mudar vira rodada nova.
 
+- [ ] Hook git-commit-gate (~/.claude/settings.json): pede confirmação humana quando o comando tem git dentro de
+      script longo com cd relativo ou variável ($R, 'backend'), mesmo sem commit. Parou o Backend (04:36) e o Backend 2
+      (~07:50) na rodada 1. Sugestão: resolver o repo pelo cwd final ou só disparar em `git commit` de verdade.
+- [ ] (Não bloqueia.) Teste manual do login no celular e em Firefox/Safari: a rodada 1 provou só no Chromium, em
+      360 px por Playwright. O roteiro sai do QA no fechamento da rodada.
+- [ ] Antes de pôr o repo num remoto público: o arquivo de regras do semgrep versionado (D26) diz que a licença das
+      regras não permite distribuir. Decidir: repo privado, ou tirar o arquivo do git e baixar as regras no gate.
+      (SEG-R1-C4-2, rodada 1.)
+
 ## Feitos
 - [x] 2026-12-08: chave do LangSmith Cloud (Service Key) no `.env` como `LANGSMITH_API_KEY`; a rodada 3 confirma o nome
       pela skill contrato-externo.
