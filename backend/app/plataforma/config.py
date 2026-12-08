@@ -19,6 +19,15 @@ class Config(BaseSettings):
     oidc_jwks_url: str = Field(min_length=1)
     cors_origens: str = Field(min_length=1)
 
+    rabbitmq_host: str = Field(min_length=1)
+    rabbitmq_porta: int
+    rabbitmq_vhost: str = Field(min_length=1)
+    rabbitmq_usuario: str = Field(min_length=1)
+    rabbitmq_senha: SecretStr = Field(min_length=1)
+    redis_host: str = Field(min_length=1)
+    redis_porta: int
+    redis_senha: SecretStr = Field(min_length=1)
+
     db_host: str = Field(min_length=1)
     db_porta: int
     db_nome: str = Field(min_length=1)
