@@ -101,8 +101,11 @@ min_confidence = 60
 # usados pelo framework (decorator, config, serialização da resposta), não por chamada no código;
 # criar_pool e transacao ganham o primeiro consumidor na rodada 2
 # db_admin_senha é lida por migrations/env.py, fora dos caminhos do vulture
+# extract, inject, fields, carrier, getter e setter: interface do TextMapPropagator em plataforma/telemetria.py,
+# chamada pelo OpenTelemetry (SemPropagacaoDeEntrada), nunca pelo nosso código
 ignore_decorators = ["@app.get", "@router.get"]
-ignore_names = ["model_config", "handlers", "organizacao_id", "criar_pool", "transacao", "db_admin_senha"]
+ignore_names = ["model_config", "handlers", "organizacao_id", "criar_pool", "transacao", "db_admin_senha",
+    "extract", "inject", "fields", "carrier", "getter", "setter"]
 
 [tool.deptry]
 known_first_party = ["app", "scripts"]
