@@ -13,9 +13,7 @@ cleanup() {
       wait "$p" 2>/dev/null || true
     fi
   done
-  if [[ -f "$COMPOSE_FILE" ]]; then
-    dc_env up -d --wait --wait-timeout 180 rabbitmq >/dev/null 2>&1 || true
-  fi
+  dep_restore_all
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
@@ -30,7 +28,7 @@ require_file CA7-EX1 "$COMPOSE_FILE"
 require_dir CA7-EX1 "$ROOT_DIR/backend"
 load_env CA7-EX1
 
-dc_env up -d --wait --wait-timeout 180 rabbitmq >/dev/null || fail CA7-EX1 "rabbitmq não subiu"
+dep_up rabbitmq || fail CA7-EX1 "rabbitmq não subiu"
 
 # Garante venv sincronizado antes para uv run não escrever texto no stderr
 (cd "$ROOT_DIR/backend" && uv sync --quiet) || fail CA7-EX1 "uv sync falhou no backend"
@@ -79,13 +77,13 @@ sigterm_and_check_exit() {
 if pgrep -f '[a]pp\.worker' >/dev/null 2>&1 || pgrep -f '[a]pp\.scheduler' >/dev/null 2>&1; then
   fail CA7-EX1 "já existe app.worker ou app.scheduler rodando no ambiente"
 fi
-if [[ -n "$(port_pid 8040)" ]]; then
-  fail CA7-EX4 "porta 8040 já está ocupada antes do teste do CA-7"
+if [[ -n "$(port_pid "$API_PORT")" ]]; then
+  fail CA7-EX4 "porta $API_PORT já está ocupada antes do teste do CA-7"
 fi
 
 # CA7-EX1: worker sobe, loga JSON, SIGTERM sai 0 em <= 10s
 LOG_W="$TMP_DIR/worker.log"
-(cd "$ROOT_DIR/backend" && uv run python -m app.worker >"$LOG_W" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run python -m app.worker >"$LOG_W" 2>&1) &
 W_PID=$!
 PIDS_TO_KILL+=("$W_PID")
 wait_log_pronto CA7-EX1 "$LOG_W" 10
@@ -94,7 +92,7 @@ pass CA7-EX1 "worker conectou no RabbitMQ, logou JSON e encerrou com 0 no SIGTER
 
 # CA7-EX2: scheduler sobe, loga JSON, SIGTERM sai 0 em <= 10s
 LOG_S="$TMP_DIR/scheduler.log"
-(cd "$ROOT_DIR/backend" && uv run python -m app.scheduler >"$LOG_S" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run python -m app.scheduler >"$LOG_S" 2>&1) &
 S_PID=$!
 PIDS_TO_KILL+=("$S_PID")
 wait_log_pronto CA7-EX2 "$LOG_S" 10
@@ -104,10 +102,10 @@ pass CA7-EX2 "scheduler conectou no RabbitMQ, logou JSON e encerrou com 0 no SIG
 # CA7-EX3: worker + scheduler juntos -> 2 conexões no RabbitMQ -> 0 após SIGTERM
 LOG_W2="$TMP_DIR/worker2.log"
 LOG_S2="$TMP_DIR/scheduler2.log"
-(cd "$ROOT_DIR/backend" && uv run python -m app.worker >"$LOG_W2" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run python -m app.worker >"$LOG_W2" 2>&1) &
 W2_PID=$!
 PIDS_TO_KILL+=("$W2_PID")
-(cd "$ROOT_DIR/backend" && uv run python -m app.scheduler >"$LOG_S2" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run python -m app.scheduler >"$LOG_S2" 2>&1) &
 S2_PID=$!
 PIDS_TO_KILL+=("$S2_PID")
 
@@ -152,26 +150,26 @@ pass CA7-EX3 "contagem de conexões no RabbitMQ: 2 no ar -> 0 após SIGTERM"
 
 # CA7-EX4: API com --reload (AGENTS.md) responde /health/live 200; API sem --reload encerra no SIGTERM
 LOG_API_REL="$TMP_DIR/api_reload.log"
-(cd "$ROOT_DIR/backend" && uv run uvicorn app.main:app --reload --port 8040 >"$LOG_API_REL" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run uvicorn app.main:app --reload --port "$API_PORT" >"$LOG_API_REL" 2>&1) &
 API_REL_PID=$!
 PIDS_TO_KILL+=("$API_REL_PID")
-wait_http_200 "http://localhost:8040/health/live" 20 || fail CA7-EX4 "API com --reload não respondeu /health/live 200"
+wait_http_200 "http://localhost:$API_PORT/health/live" 20 || fail CA7-EX4 "API com --reload não respondeu /health/live 200"
 kill -TERM "$API_REL_PID" 2>/dev/null || true
 wait "$API_REL_PID" 2>/dev/null || true
-wait_port_free 8040 10 || fail CA7-EX4 "porta 8040 não liberou após parar API com --reload"
+wait_port_free "$API_PORT" 10 || fail CA7-EX4 "porta $API_PORT não liberou após parar API com --reload"
 
 LOG_API="$TMP_DIR/api.log"
-(cd "$ROOT_DIR/backend" && uv run uvicorn app.main:app --port 8040 >"$LOG_API" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run uvicorn app.main:app --port "$API_PORT" >"$LOG_API" 2>&1) &
 API_PID=$!
 PIDS_TO_KILL+=("$API_PID")
-wait_http_200 "http://localhost:8040/health/live" 20 || fail CA7-EX4 "API sem --reload não respondeu /health/live 200"
+wait_http_200 "http://localhost:$API_PORT/health/live" 20 || fail CA7-EX4 "API sem --reload não respondeu /health/live 200"
 sigterm_and_check_exit CA7-EX4 "$API_PID" "$LOG_API" 1
-wait_port_free 8040 10 || fail CA7-EX4 "porta 8040 não liberou em 10s após SIGTERM da API"
+wait_port_free "$API_PORT" 10 || fail CA7-EX4 "porta $API_PORT não liberou em 10s após SIGTERM da API"
 pass CA7-EX4 "API sobe com comando AGENTS.md e encerra limpa no SIGTERM"
 
 # CA7-ADV1: SIGTERM 0,5s após start do worker -> sai 0 em <= 10s e sem processo órfão
 LOG_FAST="$TMP_DIR/worker_fast.log"
-(cd "$ROOT_DIR/backend" && uv run python -m app.worker >"$LOG_FAST" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run python -m app.worker >"$LOG_FAST" 2>&1) &
 WF_PID=$!
 PIDS_TO_KILL+=("$WF_PID")
 sleep 0.5
@@ -189,9 +187,9 @@ fi
 pass CA7-ADV1 "SIGTERM 0,5s após start encerra limpo com 0"
 
 # CA7-ADV2: RabbitMQ parado -> worker faz retry com log JSON -> SIGTERM durante retry sai 0
-dc stop rabbitmq >/dev/null || fail CA7-ADV2 "falha ao parar rabbitmq"
+dep_down rabbitmq || fail CA7-ADV2 "falha ao parar rabbitmq"
 LOG_RETRY="$TMP_DIR/worker_retry.log"
-(cd "$ROOT_DIR/backend" && uv run python -m app.worker >"$LOG_RETRY" 2>&1) &
+(cd "$ROOT_DIR/backend" && exec uv run python -m app.worker >"$LOG_RETRY" 2>&1) &
 WR_PID=$!
 PIDS_TO_KILL+=("$WR_PID")
 
@@ -217,7 +215,7 @@ assert_all_json_lines CA7-ADV2 "$LOG_RETRY"
 if pgrep -f '[a]pp\.worker' >/dev/null 2>&1; then
   fail CA7-ADV2 "app.worker permaneceu vivo após SIGTERM no retry"
 fi
-dc_env up -d --wait --wait-timeout 180 rabbitmq >/dev/null || fail CA7-ADV2 "falha ao religar rabbitmq"
+dep_up rabbitmq || fail CA7-ADV2 "falha ao religar rabbitmq"
 pass CA7-ADV2 "retry com RabbitMQ parado só emite JSON e encerra com 0 no SIGTERM"
 
 # CA7-ADV3: senha do RabbitMQ e URL amqp://usuario:senha@ ausentes nos logs
@@ -225,7 +223,7 @@ for f in "$LOG_W" "$LOG_S" "$LOG_W2" "$LOG_S2" "$LOG_API" "$LOG_FAST" "$LOG_RETR
   if [[ -n "${RABBITMQ_SENHA:-}" ]] && grep -qF -- "$RABBITMQ_SENHA" "$f"; then
     fail CA7-ADV3 "senha do RabbitMQ vazou no log $f"
   fi
-  if grep -qE 'amqp://[^:]+:[^@]+@' "$f"; then
+  if grep -qE 'amqp://[^:]+:[^*@][^@]*@' "$f"; then
     fail CA7-ADV3 "URL amqp://usuario:senha@ vazou no log $f"
   fi
 done

@@ -11,6 +11,14 @@ if systemctl --user show-environment >/dev/null 2>&1; then
   LIMITE_MEMORIA=(systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0)
 fi
 
+# Porta da API de quem roda (a 8040 é do Servidor API). QA_PROXY=1: as dependências passam por proxies
+# do QA (qa/proxy_tcp.py) e quem cai é o proxy, nunca o container do compose compartilhado.
+API_PORT="${QA_API_PORT:-8040}"
+QA_PROXY="${QA_PROXY:-0}"
+QA_PX_DIR="${QA_PX_DIR:-/tmp/qa-px-$$}"
+declare -A PX_LOCAL=([postgres]=5443 [redis]=6391 [rabbitmq]=5683 [keycloak]=8191)
+declare -A PX_DESTINO=([postgres]=5442 [redis]=6390 [rabbitmq]=5682 [keycloak]=8190)
+
 fail() {
   local exemplo="$1"
   shift
@@ -49,6 +57,51 @@ load_env() {
   # shellcheck disable=SC1090
   source "$ENV_FILE"
   set +a
+  if [[ "$QA_PROXY" == "1" ]]; then
+    export DB_PORTA="${PX_LOCAL[postgres]}" REDIS_PORTA="${PX_LOCAL[redis]}" RABBITMQ_PORTA="${PX_LOCAL[rabbitmq]}"
+    export OIDC_JWKS_URL="${OIDC_JWKS_URL/:${PX_DESTINO[keycloak]}\//:${PX_LOCAL[keycloak]}/}"
+    local svc
+    for svc in postgres redis rabbitmq keycloak; do dep_up "$svc"; done
+  fi
+}
+
+# Dependência fora, travada e de volta. Sem proxy, é o container do compose.
+_px_parar() {
+  local pid_file="$QA_PX_DIR/$1.pid"
+  if [[ -f "$pid_file" ]]; then
+    kill -TERM "$(cat "$pid_file")" 2>/dev/null || true
+    wait "$(cat "$pid_file")" 2>/dev/null || true
+    rm -f "$pid_file"
+  fi
+}
+
+_px_subir() {
+  local svc="$1" modo="${2:-}"
+  mkdir -p "$QA_PX_DIR"
+  _px_parar "$svc"
+  python3 "$ROOT_DIR/qa/proxy_tcp.py" "${PX_LOCAL[$svc]}" 127.0.0.1 "${PX_DESTINO[$svc]}" $modo &
+  echo $! >"$QA_PX_DIR/$svc.pid"
+  local i
+  for i in $(seq 1 50); do
+    (exec 3<>"/dev/tcp/127.0.0.1/${PX_LOCAL[$svc]}") 2>/dev/null && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+dep_down() { local s; for s in "$@"; do if [[ "$QA_PROXY" == "1" ]]; then _px_parar "$s"; else dc stop "$s" >/dev/null; fi; done; }
+dep_up() { local s; for s in "$@"; do if [[ "$QA_PROXY" == "1" ]]; then _px_subir "$s"; else dc_env up -d --wait --wait-timeout 180 "$s" >/dev/null; fi; done; }
+dep_hang() { if [[ "$QA_PROXY" == "1" ]]; then _px_subir "$1" travado; else dc pause "$1" >/dev/null; fi; }
+dep_unhang() { if [[ "$QA_PROXY" == "1" ]]; then _px_subir "$1"; else dc unpause "$1" >/dev/null; fi; }
+dep_restore_all() {
+  if [[ "$QA_PROXY" == "1" ]]; then
+    local s
+    for s in postgres redis rabbitmq keycloak; do _px_parar "$s"; done
+    rm -rf "$QA_PX_DIR"
+  elif [[ -f "$COMPOSE_FILE" ]]; then
+    dc unpause postgres rabbitmq redis >/dev/null 2>&1 || true
+    dc_env up -d --wait --wait-timeout 180 >/dev/null 2>&1 || true
+  fi
 }
 
 dc() {

@@ -8,9 +8,7 @@ API_PID=""
 STARTED_API=0
 
 cleanup() {
-  if [[ -f "$COMPOSE_FILE" ]]; then
-    dc_env up -d --wait --wait-timeout 180 keycloak >/dev/null 2>&1 || true
-  fi
+  dep_restore_all
   if (( STARTED_API == 1 )) && [[ -n "$API_PID" ]]; then
     kill -TERM "$API_PID" 2>/dev/null || true
     wait "$API_PID" 2>/dev/null || true
@@ -29,7 +27,7 @@ require_file CA5-EX1 "$ROOT_DIR/scripts/token-dev.py"
 require_dir CA5-EX1 "$ROOT_DIR/backend"
 load_env CA5-EX1
 
-dc_env up -d --wait --wait-timeout 180 >/dev/null || fail CA5-EX1 "infra não subiu"
+[[ "$QA_PROXY" == "1" ]] || dc_env up -d --wait --wait-timeout 180 >/dev/null || fail CA5-EX1 "infra não subiu"
 
 # CA5-PYTEST (Ajuste CA-5 3a): testes sem mock de identidade (exp passado, iss, aud, alg none, HS256)
 if ! (cd "$ROOT_DIR/backend" && uv run pytest tests/identidade/); then
@@ -37,17 +35,17 @@ if ! (cd "$ROOT_DIR/backend" && uv run pytest tests/identidade/); then
 fi
 pass CA5-PYTEST "suíte tests/identidade/ (JWKS local sem mock) passou"
 
-if [[ -z "$(port_pid 8040)" ]]; then
-  (cd "$ROOT_DIR/backend" && uv run uvicorn app.main:app --port 8040 >"$TMP_DIR/api.log" 2>&1) &
+if [[ -z "$(port_pid $API_PORT)" ]]; then
+  (cd "$ROOT_DIR/backend" && exec uv run uvicorn app.main:app --port $API_PORT >"$TMP_DIR/api.log" 2>&1) &
   API_PID=$!
   STARTED_API=1
-  wait_http_200 "http://localhost:8040/health/live" 20 || fail CA5-EX1 "API não subiu na porta 8040"
+  wait_http_200 "http://localhost:$API_PORT/health/live" 20 || fail CA5-EX1 "API não subiu na porta $API_PORT"
 fi
 
 call_me() {
   local out_file="$1"
   shift
-  curl -s -o "$out_file" -w '%{http_code}' --max-time 5 "$@" "http://localhost:8040/api/me" || true
+  curl -s -o "$out_file" -w '%{http_code}' --max-time 5 "$@" "http://localhost:$API_PORT/api/me" || true
 }
 
 assert_401_envelope() {
@@ -105,7 +103,7 @@ JWKS_JSON="$(curl -sf --max-time 5 "${OIDC_JWKS_URL:-http://localhost:8190/realm
   || fail CA5-EX5 "falha ao ler JWKS do Keycloak"
 
 readarray -t FORGED_TOKENS < <(cd "$ROOT_DIR/backend" && uv run python -c '
-import base64, json, sys, time
+import base64, hashlib, hmac, json, sys, time
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
@@ -131,7 +129,12 @@ def b64(obj):
     return base64.urlsafe_b64encode(json.dumps(obj, separators=(",", ":")).encode()).rstrip(b"=").decode()
 t_none = b64({"alg": "none", "typ": "JWT"}) + "." + b64(base_claims) + "."
 # 3: HS256 assinado com a chave publica PEM do realm
-t_hs = jwt.encode(base_claims, pub_pem, algorithm="HS256", headers={"kid": kid})
+# montado à mão: o PyJWT atual recusa assinar HS256 com chave pública (é o ataque que o CA-5 simula)
+hs_cab = b64({"alg": "HS256", "typ": "JWT", "kid": kid})
+hs_msg = hs_cab + "." + b64(base_claims)
+hs_pub = pub_pem if isinstance(pub_pem, bytes) else pub_pem.encode()
+hs_sig = base64.urlsafe_b64encode(hmac.new(hs_pub, hs_msg.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+t_hs = hs_msg + "." + hs_sig
 # 4: kid desconhecido
 t_kid = jwt.encode(base_claims, priv, algorithm="RS256", headers={"kid": "kid-inexistente-999"})
 
@@ -169,14 +172,14 @@ assert_401_envelope CA5-ADV2 "$C_KID" "$TMP_DIR/kid.json" "token_invalido"
 pass CA5-ADV1 "headers malformados e kid desconhecido retornam 401 sem 500"
 
 # CA5-ADV3: Keycloak parado com JWKS em cache -> token válido segue 200; kid desconhecido -> 401
-dc stop keycloak >/dev/null || fail CA5-ADV3 "falha ao parar keycloak"
+dep_down keycloak || fail CA5-ADV3 "falha ao parar keycloak"
 C_CACHED="$(call_me "$TMP_DIR/cached.json" -H "Authorization: Bearer $TOKEN_DEV")"
 [[ "$C_CACHED" == "200" ]] || fail CA5-ADV3 "com keycloak parado e JWKS em cache, token válido retornou $C_CACHED (esperado 200)"
 
 C_KID_OFF="$(call_me "$TMP_DIR/kid_off.json" -H "Authorization: Bearer ${FORGED_TOKENS[4]}")"
 assert_401_envelope CA5-ADV3 "$C_KID_OFF" "$TMP_DIR/kid_off.json" "token_invalido"
 
-dc_env up -d --wait --wait-timeout 180 keycloak >/dev/null || fail CA5-ADV3 "falha ao religar keycloak"
+dep_up keycloak || fail CA5-ADV3 "falha ao religar keycloak"
 pass CA5-ADV3 "JWKS em cache mantém 200 e kid desconhecido dá 401 com Keycloak parado"
 
 # CA5-CORS (Ajuste CA-5 11): OPTIONS /api/me
@@ -184,7 +187,7 @@ CORS_OK_HDR="$(curl -s -D - -o /dev/null -X OPTIONS \
   -H "Origin: http://localhost:5173" \
   -H "Access-Control-Request-Method: GET" \
   -H "Access-Control-Request-Headers: Authorization" \
-  "http://localhost:8040/api/me" | tr -d '\r')"
+  "http://localhost:$API_PORT/api/me" | tr -d '\r')"
 if ! printf '%s\n' "$CORS_OK_HDR" | grep -qi '^access-control-allow-origin: http://localhost:5173$'; then
   fail CA5-CORS "CORS para http://localhost:5173 não retornou Access-Control-Allow-Origin esperado"
 fi
@@ -192,7 +195,7 @@ fi
 CORS_BAD_HDR="$(curl -s -D - -o /dev/null -X OPTIONS \
   -H "Origin: http://evil.example" \
   -H "Access-Control-Request-Method: GET" \
-  "http://localhost:8040/api/me" | tr -d '\r')"
+  "http://localhost:$API_PORT/api/me" | tr -d '\r')"
 if printf '%s\n' "$CORS_BAD_HDR" | grep -qi '^access-control-allow-origin:'; then
   fail CA5-CORS "CORS vazou Access-Control-Allow-Origin para http://evil.example"
 fi
