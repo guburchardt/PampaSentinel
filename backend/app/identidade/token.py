@@ -18,6 +18,10 @@ TEMPO_LIMITE_JWKS_S = 3
 VALIDADE_DO_JWKS_S = 300
 # entre duas tentativas, com ou sem sucesso
 ESPERA_ENTRE_BUSCAS_S = 30
+# o mesmo freio com o cache vazio (D28): ninguém autentica sem chave, então a volta tem de ser rápida
+ESPERA_COM_CACHE_VAZIO_S = 5
+# folga da espera sobre o tempo limite da busca, para a busca estourar antes de quem espera desistir
+FOLGA_DA_ESPERA_S = 1
 CLAIMS_EXIGIDAS = ["sub", "exp", "iss", "aud", "preferred_username"]
 
 _MOTIVOS: tuple[tuple[type[Exception], str], ...] = (
@@ -39,10 +43,11 @@ class TokenRecusado(Exception):
 
 
 class _ChavesDoJwks:
-    """Último conjunto bom do JWKS, por kid (D24).
+    """Último conjunto bom do JWKS, por kid (D24, D28).
 
-    Busca boa troca o conjunto inteiro; busca que falha mantém o anterior. Ninguém espera a busca de
-    outro: quem chega durante uma usa o conjunto que houver.
+    Busca boa troca o conjunto inteiro; busca que falha mantém o anterior. Com o cache cheio, ninguém
+    espera a busca de outro: quem chega durante uma usa o conjunto que houver. Com o cache vazio não há
+    o que usar, então quem chega espera a busca em andamento, até o tempo limite dela.
     """
 
     def __init__(self, jwks_url: str) -> None:
@@ -61,10 +66,14 @@ class _ChavesDoJwks:
         return chave
 
     def _renovar(self) -> None:
-        if not self._trava.acquire(blocking=False):
+        vazio = not self._chaves
+        espera = TEMPO_LIMITE_JWKS_S + FOLGA_DA_ESPERA_S if vazio else 0
+        if not self._trava.acquire(timeout=espera):
             return
         try:
-            if time.monotonic() - self._tentado_em < ESPERA_ENTRE_BUSCAS_S:
+            # relido com a trava: quem esperou vê o resultado da busca que esperou
+            freio = ESPERA_COM_CACHE_VAZIO_S if not self._chaves else ESPERA_ENTRE_BUSCAS_S
+            if time.monotonic() - self._tentado_em < freio:
                 return
             self._tentado_em = time.monotonic()
             self._chaves = {chave.key_id: chave for chave in self._cliente.get_signing_keys()}
