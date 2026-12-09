@@ -21,6 +21,7 @@ from app.plataforma.telemetria import ATRIBUTOS_DA_METRICA, ATRIBUTOS_DO_SPAN, i
 
 Ler = Callable[[], list[dict[str, object]]]
 SEGREDOS = ["id-cru-123", "consulta-secreta", "host-secreto", "mensagem-secreta", "METODOSECRETO", "id-404"]
+TRACE_DO_CLIENTE = "4bf92f3577b34da6a3ce929d0e0e4736"
 
 
 class Coletor:
@@ -165,6 +166,24 @@ def test_cliente_nao_desliga_o_trace(coletor: Coletor) -> None:
     desligar()
 
     assert [span.trace_id.hex() for span in coletor.spans()] == ["a" * 32]
+
+
+def test_tracestate_e_baggage_do_cliente_nao_saem_do_processo(coletor: Coletor, linhas_de_log: Ler) -> None:
+    cliente, desligar = _app(coletor.url)
+
+    cliente.get(
+        "/api/itens/1",
+        headers={
+            "traceparent": f"00-{TRACE_DO_CLIENTE}-00f067aa0ba902b7-01",
+            "tracestate": "cpf=12345678900,email=fulano-arroba-exemplo",
+            "baggage": "usuario=baggage-secreto",
+        },
+    )
+    desligar()
+
+    enviado = b"".join(corpo for _, corpo in coletor.envios)
+    assert [s for s in (b"12345678900", b"fulano-arroba-exemplo", b"baggage-secreto") if s in enviado] == []
+    assert "12345678900" not in json.dumps(linhas_de_log())
 
 
 def test_sem_endpoint_ha_trace_id_no_log_e_nada_e_exportado(coletor: Coletor, linhas_de_log: Ler) -> None:

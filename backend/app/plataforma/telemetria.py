@@ -26,6 +26,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
+from opentelemetry.trace import SpanContext, TraceState
 from opentelemetry.trace.status import Status
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -90,6 +91,13 @@ def _registrar(scope: Scope, status: int, segundos: float, falha: Exception | No
         log.info("http_requisicao", **campos)
 
 
+def _sem_tracestate(contexto: SpanContext) -> SpanContext:
+    """O tracestate vem do header do cliente e é texto livre; não vai ao Tempo."""
+    return SpanContext(
+        contexto.trace_id, contexto.span_id, contexto.is_remote, contexto.trace_flags, TraceState()
+    )
+
+
 def _sem_dado_sensivel(span: ReadableSpan) -> ReadableSpan:
     eventos = [
         Event(
@@ -101,7 +109,7 @@ def _sem_dado_sensivel(span: ReadableSpan) -> ReadableSpan:
     ]
     return ReadableSpan(
         name=span.name,
-        context=span.context,
+        context=_sem_tracestate(span.context),
         parent=span.parent,
         resource=span.resource,
         attributes={k: v for k, v in (span.attributes or {}).items() if k in ATRIBUTOS_DO_SPAN},
