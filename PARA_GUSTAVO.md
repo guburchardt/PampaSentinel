@@ -12,6 +12,7 @@ Ações que só o Gustavo pode fazer. Fonte única; o second brain só aponta pa
 - [ ] Rever as decisões que o Maestro tomar no seu lugar (Gate 1 e PERGUNTAS DE PRODUTO de cada rodada, arquivadas em
       `docs/specs/`). O que você mudar vira rodada nova.
 
+- [ ] (Kit) Recruta em Codex (QA, Revisor, Juiz) não usa o systemd-run --user da regra de memória: o sandbox não alcança o bus do usuário. Rodada 1 segue com "um job pesado por vez e available ≥ 3 GB" (decisão do Maestro). Decidir a regra para o Codex.
 - [ ] Hook git-commit-gate (~/.claude/settings.json): pede confirmação humana quando o comando tem git dentro de
       script longo com cd relativo ou variável ($R, 'backend'), mesmo sem commit. Parou o Backend (04:36) e o Backend 2
       (~07:50) na rodada 1. Sugestão: resolver o repo pelo cwd final ou só disparar em `git commit` de verdade.
