@@ -24,6 +24,7 @@ def _projeto(raiz: Path, pisos: str, resumos: dict[str, tuple[int, int, int, int
         ((10, 10, 10, 8), 0, "80.0% de ramos (8/10)"),
         ((10, 10, 10, 7), 1, "ABAIXO DO PISO"),
         ((10, 0, 0, 0), 1, "0.0% de linhas (0/10)"),
+        ((88, 62, 10, 10), 1, "73.5% de linhas e ramos (72/98)"),
         ((0, 0, 0, 0), 0, "sem linhas executáveis"),
     ],
 )
@@ -49,3 +50,9 @@ def test_pacote_sem_piso_declarado_falha(tmp_path: Path, pisos: str) -> None:
 def test_sem_relatorio_falha(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(tmp_path) == 1
     assert "coverage.json" in capsys.readouterr().err
+
+
+def test_linhas_nao_cobertas_derrubam_piso_mesmo_com_ramos_cobertos(tmp_path: Path) -> None:
+    projeto = _projeto(tmp_path, "plataforma = 90", {"plataforma": (88, 62, 10, 10)})
+
+    assert main(projeto) == 1

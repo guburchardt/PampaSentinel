@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import uuid
+from typing import LiteralString
 
 import psycopg
 import pytest
@@ -181,3 +182,79 @@ def test_duas_migracoes_criando_a_mesma_role_ao_mesmo_tempo(banco_migrado: str) 
             assert not disputa.is_alive() and falhas == []
         finally:
             primeira.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(nome)))
+
+
+@pytest.mark.parametrize(
+    ("estragar", "consertar"),
+    [
+        ("ALTER ROLE pampa_app BYPASSRLS", "ALTER ROLE pampa_app NOBYPASSRLS"),
+        ("GRANT dados_dono TO pampa_app", "REVOKE dados_dono FROM pampa_app"),
+    ],
+    ids=["bypassrls", "membro_do_dono"],
+)
+def test_migracao_nao_aceita_calada_role_da_aplicacao_que_fura_a_politica(
+    estragar: LiteralString, consertar: LiteralString
+) -> None:
+    """SEG-R1-A2-1: role pré-existente com poder a mais não passa calada pela migração."""
+    with banco_descartavel() as banco, conectar("postgres") as servidor:
+        servidor.execute(estragar)
+        try:
+            try:
+                migrar(banco)
+            except (Exception, SystemExit):
+                return  # a migração recusou a role: correto
+            fura = _um(
+                banco,
+                """
+                SELECT r.rolsuper OR r.rolbypassrls OR EXISTS (
+                  SELECT 1 FROM pg_auth_members m JOIN pg_roles d ON d.oid = m.roleid
+                   WHERE m.member = r.oid AND d.rolname LIKE '%\\_dono')
+                  FROM pg_roles r WHERE r.rolname = 'pampa_app'
+                """,
+            )
+            assert fura is False, "migração saiu com sucesso e pampa_app continua furando o RLS"
+        finally:
+            servidor.execute(consertar)
+
+
+@pytest.mark.parametrize(
+    ("estragar", "consertar"),
+    [
+        ("GRANT pg_read_all_data TO pampa_app", "REVOKE pg_read_all_data FROM pampa_app"),
+        ("GRANT dados_dono TO pampa_teste_ponte; GRANT pampa_teste_ponte TO pampa_app", ""),
+    ],
+    ids=["role_do_sistema", "dono_por_tabela_no_meio"],
+)
+def test_migracao_falha_se_nao_consegue_rebaixar_e_nao_deixa_metade(
+    banco_migrado: str, estragar: LiteralString, consertar: LiteralString
+) -> None:
+    with banco_descartavel() as banco, conectar("postgres") as servidor:
+        servidor.execute("CREATE ROLE pampa_teste_ponte NOLOGIN")
+        try:
+            servidor.execute(estragar)
+            antes = fotografar(banco)
+            with pytest.raises(RuntimeError, match="pampa_app continua com poder a mais"):
+                migrar(banco)
+            assert [linha for linha in fotografar(banco) if "alembic" not in linha[1]] == antes
+        finally:
+            if consertar:
+                servidor.execute(consertar)
+            servidor.execute("DROP ROLE pampa_teste_ponte")
+
+
+def test_migracao_rebaixa_a_role_e_segue(banco_migrado: str) -> None:
+    with banco_descartavel() as banco, conectar("postgres") as servidor:
+        servidor.execute("ALTER ROLE pampa_app SUPERUSER CREATEDB CREATEROLE BYPASSRLS")
+        try:
+            servidor.execute("GRANT dados_dono, ingestao_dono TO pampa_app")
+            migrar(banco)
+            sobrou = _um(
+                banco,
+                "SELECT concat(rolsuper, rolcreatedb, rolcreaterole, rolbypassrls, rolcanlogin,"
+                " (SELECT count(*) FROM pg_auth_members WHERE member = r.oid))"
+                " FROM pg_roles r WHERE rolname = 'pampa_app'",
+            )
+            assert sobrou == "fffft0"
+        finally:
+            servidor.execute("ALTER ROLE pampa_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS")
+            servidor.execute("REVOKE dados_dono, ingestao_dono FROM pampa_app")

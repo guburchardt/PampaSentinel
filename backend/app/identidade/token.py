@@ -4,13 +4,20 @@ Tudo que der errado vira TokenRecusado, com o motivo para o log. A recusa é o c
 falha, inclusive resposta inválida do JWKS: token nunca vira erro 500.
 """
 
+import threading
+import time
 from typing import Any
 
 import jwt
+import structlog
 
 ALGORITMO = "RS256"
 FOLGA_DO_RELOGIO_S = 30
 TEMPO_LIMITE_JWKS_S = 3
+# idade a partir da qual o conjunto é buscado de novo: é o prazo para uma chave retirada deixar de valer
+VALIDADE_DO_JWKS_S = 300
+# entre duas tentativas, com ou sem sucesso
+ESPERA_ENTRE_BUSCAS_S = 30
 CLAIMS_EXIGIDAS = ["sub", "exp", "iss", "aud", "preferred_username"]
 
 _MOTIVOS: tuple[tuple[type[Exception], str], ...] = (
@@ -22,6 +29,8 @@ _MOTIVOS: tuple[tuple[type[Exception], str], ...] = (
     (jwt.MissingRequiredClaimError, "claim_ausente"),
 )
 
+log = structlog.get_logger(__name__)
+
 
 class TokenRecusado(Exception):
     def __init__(self, motivo: str) -> None:
@@ -29,10 +38,48 @@ class TokenRecusado(Exception):
         self.motivo = motivo
 
 
+class _ChavesDoJwks:
+    """Último conjunto bom do JWKS, por kid (D24).
+
+    Busca boa troca o conjunto inteiro; busca que falha mantém o anterior. Ninguém espera a busca de
+    outro: quem chega durante uma usa o conjunto que houver.
+    """
+
+    def __init__(self, jwks_url: str) -> None:
+        self._cliente = jwt.PyJWKClient(jwks_url, cache_jwk_set=False, timeout=TEMPO_LIMITE_JWKS_S)
+        self._chaves: dict[str | None, jwt.PyJWK] = {}
+        self._buscado_em = self._tentado_em = float("-inf")
+        self._falhou = True  # nada buscado ainda
+        self._trava = threading.Lock()
+
+    def obter(self, kid: str) -> jwt.PyJWK:
+        if kid not in self._chaves or time.monotonic() - self._buscado_em >= VALIDADE_DO_JWKS_S:
+            self._renovar()
+        chave = self._chaves.get(kid)
+        if chave is None:
+            raise TokenRecusado("jwks_indisponivel" if self._falhou else "kid_desconhecido")
+        return chave
+
+    def _renovar(self) -> None:
+        if not self._trava.acquire(blocking=False):
+            return
+        try:
+            if time.monotonic() - self._tentado_em < ESPERA_ENTRE_BUSCAS_S:
+                return
+            self._tentado_em = time.monotonic()
+            self._chaves = {chave.key_id: chave for chave in self._cliente.get_signing_keys()}
+            self._buscado_em = self._tentado_em
+            self._falhou = False
+        except Exception as erro:
+            self._falhou = True
+            log.warning("jwks_busca_falhou", erro=type(erro).__name__)
+        finally:
+            self._trava.release()
+
+
 class ValidadorDeToken:
     def __init__(self, jwks_url: str, issuer: str, audience: str) -> None:
-        # cache_keys: chave já vista continua valendo com o Keycloak fora do ar
-        self._jwks = jwt.PyJWKClient(jwks_url, cache_keys=True, timeout=TEMPO_LIMITE_JWKS_S)
+        self._chaves = _ChavesDoJwks(jwks_url)
         self._issuer = issuer
         self._audience = audience
 
@@ -54,14 +101,7 @@ class ValidadorDeToken:
         kid = cabecalho.get("kid")
         if not kid:
             raise TokenRecusado("kid_desconhecido")
-        try:
-            return self._jwks.get_signing_key(kid)
-        except jwt.PyJWKClientConnectionError:
-            raise TokenRecusado("jwks_indisponivel") from None
-        except jwt.PyJWKClientError:
-            raise TokenRecusado("kid_desconhecido") from None
-        except Exception:
-            raise TokenRecusado("jwks_indisponivel") from None
+        return self._chaves.obter(kid)
 
     def _decodificar(self, token: str, chave: jwt.PyJWK) -> dict[str, Any]:
         try:

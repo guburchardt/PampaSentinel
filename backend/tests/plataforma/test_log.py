@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import sys
 import threading
@@ -73,7 +74,10 @@ def test_excecao_sai_sem_mensagem_e_sem_codigo_fonte(linhas_de_log: Ler) -> None
 
 
 def test_header_e_token_sao_removidos_de_qualquer_campo(linhas_de_log: Ler) -> None:
-    token = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.assinatura"
+    # montado aqui: um JWT escrito no arquivo faz o gitleaks acusar (SEG-R1-C4-1)
+    partes = (b'{"alg":"RS256"}', b'{"sub":"1"}')
+    token = ".".join([*(base64.urlsafe_b64encode(p).decode().rstrip("=") for p in partes), "assinatura"])
+    assert token.startswith("eyJ")
 
     structlog.get_logger("app.teste").info(
         "AUTHORIZATION recusada", detalhe={"Authorization": f"Bearer {token}"}, solto=token

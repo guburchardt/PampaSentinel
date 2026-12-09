@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.identidade import Principal, principal_atual
 from app.identidade.api import router as identidade
+from app.plataforma import saude
 from app.plataforma.config import Config
 from app.plataforma.erros import registrar_erros
 from app.plataforma.log import configurar_log, excecao_no_loop
@@ -57,3 +58,6 @@ desligar_telemetria = instrumentar(app, SERVICO, config.otel_exporter_otlp_endpo
 @app.get("/health/live")
 async def vivo() -> dict[str, str]:
     return {"status": "ok"}
+
+
+app.include_router(saude.criar_router(config))

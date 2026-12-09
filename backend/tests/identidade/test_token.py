@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -100,14 +101,87 @@ def test_chave_ja_vista_vale_com_o_jwks_fora(emissor: Emissor) -> None:
     assert emissor.buscas == 1
 
 
-def test_partida_com_jwks_fora_recusa_e_se_recupera(emissor: Emissor) -> None:
+def _adiantar(monkeypatch: pytest.MonkeyPatch, segundos: float) -> None:
+    monotonic = time.monotonic
+    monkeypatch.setattr(time, "monotonic", lambda: monotonic() + segundos)
+
+
+def test_partida_com_jwks_fora_recusa_e_se_recupera_depois_da_espera(
+    emissor: Emissor, monkeypatch: pytest.MonkeyPatch
+) -> None:
     validador = _validador(emissor)
     emissor.no_ar = False
     assert _motivo(validador, emissor.token()) == "jwks_indisponivel"
 
     emissor.no_ar = True
+    # D24: a espera conta da tentativa, também da que falhou
+    assert _motivo(validador, emissor.token()) == "jwks_indisponivel"
+    assert emissor.buscas == 1
+
+    _adiantar(monkeypatch, 31)
 
     assert validador.validar(emissor.token())
+
+
+def test_chave_retirada_vale_so_ate_o_conjunto_vencer(
+    emissor: Emissor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    validador = _validador(emissor)
+    token = emissor.token(exp=int(time.time()) + 3600)
+    validador.validar(token)
+    emissor.corpo = emissor.corpo.replace(KID.encode(), b"chave-nova")
+
+    _adiantar(monkeypatch, 290)
+    assert validador.validar(token)
+    assert emissor.buscas == 1
+
+    _adiantar(monkeypatch, 11)
+    assert _motivo(validador, token) == "kid_desconhecido"
+    assert emissor.buscas == 2
+
+
+@pytest.mark.parametrize("corpo", [b"<html>erro</html>", b'{"keys": []}', None], ids=["html", "vazio", "503"])
+def test_busca_ruim_mantem_o_conjunto_anterior_e_so_repete_depois_da_espera(
+    emissor: Emissor, monkeypatch: pytest.MonkeyPatch, corpo: bytes | None
+) -> None:
+    validador = _validador(emissor)
+    token = emissor.token(exp=int(time.time()) + 3600)
+    validador.validar(token)
+    emissor.no_ar, emissor.corpo = corpo is not None, corpo or b""
+
+    _adiantar(monkeypatch, 301)
+    for _ in range(3):
+        assert validador.validar(token)
+    assert emissor.buscas == 2
+
+    _adiantar(monkeypatch, 31)
+    assert validador.validar(token)
+    assert emissor.buscas == 3
+
+
+def test_ninguem_espera_a_busca_de_outro(emissor: Emissor, monkeypatch: pytest.MonkeyPatch) -> None:
+    validador = _validador(emissor)
+    token = emissor.token(exp=int(time.time()) + 3600)
+    validador.validar(token)
+    emissor.pedido_chegou.clear()
+    emissor.responder.clear()
+    _adiantar(monkeypatch, 301)
+    # quem dispara a renovação fica preso no Keycloak lento
+    preso = threading.Thread(target=validador.validar, args=(token,))
+    preso.start()
+    assert emissor.pedido_chegou.wait(5)
+    # mesmo passada a espera entre buscas, a busca em andamento não enfileira ninguém
+    _adiantar(monkeypatch, 31)
+
+    inicio = time.perf_counter()
+    assert validador.validar(token)
+    assert _motivo(validador, emissor.token(kid="outro")) == "kid_desconhecido"
+    duracao = time.perf_counter() - inicio
+
+    emissor.responder.set()
+    preso.join(5)
+    assert duracao < 1, f"{duracao:.1f} s esperando a busca de outra requisição"
+    assert emissor.buscas == 2 and not preso.is_alive()
 
 
 @pytest.mark.parametrize(
