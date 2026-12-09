@@ -165,7 +165,22 @@ def test_cliente_nao_desliga_o_trace(coletor: Coletor) -> None:
     cliente.get("/api/itens/1", headers={"traceparent": f"00-{'a' * 32}-{'b' * 16}-00"})
     desligar()
 
-    assert [span.trace_id.hex() for span in coletor.spans()] == ["a" * 32]
+    (span,) = coletor.spans()
+    assert span.trace_id.hex() != "a" * 32
+
+
+def test_traceparent_do_cliente_nao_escolhe_o_trace_id(coletor: Coletor, linhas_de_log: Ler) -> None:
+    cliente, desligar = _app(coletor.url)
+
+    resposta = cliente.get("/falha", headers={"traceparent": f"00-{TRACE_DO_CLIENTE}-00f067aa0ba902b7-01"})
+    desligar()
+
+    (span,) = coletor.spans()
+    (linha,) = _requisicoes(linhas_de_log())
+    assert span.trace_id.hex() != TRACE_DO_CLIENTE
+    assert linha["trace_id"] != TRACE_DO_CLIENTE
+    assert resposta.json()["trace_id"] != TRACE_DO_CLIENTE
+    assert span.parent_span_id == b""
 
 
 def test_tracestate_e_baggage_do_cliente_nao_saem_do_processo(coletor: Coletor, linhas_de_log: Ler) -> None:

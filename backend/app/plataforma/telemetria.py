@@ -11,11 +11,21 @@ from http import HTTPMethod
 
 import structlog
 from fastapi import FastAPI, Request
+from opentelemetry.context import Context, get_current
 from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.metrics import MeterProvider, NoOpMeterProvider
+from opentelemetry.propagate import set_global_textmap
+from opentelemetry.propagators.textmap import (
+    CarrierT,
+    Getter,
+    Setter,
+    TextMapPropagator,
+    default_getter,
+    default_setter,
+)
 from opentelemetry.sdk.logs import LoggerProvider
 from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import AlwaysOffExemplarFilter
@@ -41,6 +51,24 @@ ESPERA_DO_ENVIO_S = 2
 INTERVALO_DA_METRICA_MS = 10_000
 
 log = structlog.get_logger(__name__)
+
+
+class SemPropagacaoDeEntrada(TextMapPropagator):
+    """Ignora traceparent, tracestate e baggage do cliente: todo span de servidor é raiz (SEG-R1-A6-1)."""
+
+    def extract(
+        self, carrier: CarrierT, context: Context | None = None, getter: Getter[CarrierT] = default_getter
+    ) -> Context:
+        return context if context is not None else get_current()
+
+    def inject(
+        self, carrier: CarrierT, context: Context | None = None, setter: Setter[CarrierT] = default_setter
+    ) -> None:
+        return None
+
+    @property
+    def fields(self) -> set[str]:
+        return set()
 
 
 def marcar_usuario(request: Request, sub: str) -> None:
@@ -164,6 +192,8 @@ def instrumentar(app: FastAPI, servico: str, endpoint: str) -> Callable[[], None
     Chame depois dos outros middlewares, para a linha cobrir também o que eles respondem.
     """
     recurso = Resource.create({"service.name": servico})
+    # nada da API nem do front usa traceparent; o trace_id é sempre gerado aqui
+    set_global_textmap(SemPropagacaoDeEntrada())
     # ALWAYS_ON: o cliente não desliga o trace mandando um traceparent sem amostragem
     rastros = TracerProvider(resource=recurso, sampler=ALWAYS_ON, shutdown_on_exit=False)
     metricas: MeterProvider = NoOpMeterProvider()
