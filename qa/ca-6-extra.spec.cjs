@@ -14,7 +14,7 @@ const ESPERA = 'Conectando ao serviço de login…'
 const BLOQUEIO =
   'Nome de usuário ou senha inválidos. Depois de 5 tentativas erradas, o acesso fica bloqueado por alguns minutos.'
 const ROTAS = ['visao-geral', 'alertas', 'meteorologia', 'hidrologia', 'ocorrencias', 'populacao']
-const CAPTURAS = join(__dirname, '..', '.maestri', 'capturas', 'R1-B-QA')
+const CAPTURAS = join(__dirname, '..', '.maestri', 'capturas', 'R1-B-PROVA')
 mkdirSync(CAPTURAS, { recursive: true })
 
 // Usuária própria do QA: não mexe na contagem nem nas sessões do usuário de dev. Apagada no fim.
