@@ -2,6 +2,7 @@
 
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -65,6 +66,29 @@ def test_d28_depois_de_falha_com_cache_vazio_volta_em_5_s_nao_em_30(
     _adiantar(monkeypatch, 6)
 
     assert validador.validar(emissor.token())["sub"]
+    assert emissor.buscas == 2
+
+
+def test_d28_so_repete_a_busca_depois_de_cinco_segundos(
+    emissor: Emissor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agora = [1000.0]  # relógio controlado só no módulo sob teste
+    monkeypatch.setattr(modulo, "time", SimpleNamespace(monotonic=lambda: agora[0]))
+    emissor.no_ar = False
+    validador = ValidadorDeToken(emissor.url, ISSUER, AUDIENCE)
+    token = emissor.token()
+    with pytest.raises(TokenRecusado, match="jwks_indisponivel"):
+        validador.validar(token)
+    assert emissor.buscas == 1
+    emissor.no_ar = True
+
+    agora[0] += 4.9  # depois de 3 s e antes de 5 s: nenhuma busca nova
+    with pytest.raises(TokenRecusado, match="jwks_indisponivel"):
+        validador.validar(token)
+    assert emissor.buscas == 1
+
+    agora[0] += 0.1  # 5 s exatos desde a tentativa: a busca volta
+    assert validador.validar(token)["sub"]
     assert emissor.buscas == 2
 
 
