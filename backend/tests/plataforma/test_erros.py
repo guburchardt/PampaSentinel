@@ -49,6 +49,12 @@ def test_erro_sai_no_envelope_sem_detalhe_interno(
     assert "detalhe interno" not in resposta.text
 
 
+def test_500_tem_mensagem_legivel_no_envelope(cliente: TestClient) -> None:
+    mensagem = cliente.get("/quebra").json()["mensagem"]
+
+    assert isinstance(mensagem, str) and mensagem.strip()
+
+
 def test_headers_do_erro_sao_preservados(cliente: TestClient) -> None:
     assert cliente.get("/recusa").headers["x-motivo"] == "teste"
     assert cliente.post("/quebra").headers["allow"] == "GET"
