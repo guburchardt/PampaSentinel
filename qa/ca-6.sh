@@ -53,15 +53,15 @@ if [[ -z "$(port_pid 8040)" ]]; then
   wait_http_200 "http://localhost:8040/health/live" 20 || fail CA6-E2E "API não subiu na porta 8040"
 fi
 
-if ! flock ~/.cache/maestri-pesado.lock \
-  systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
+if ! flock -w 2700 ~/.cache/maestri-pesado.lock \
+  "${LIMITE_MEMORIA[@]}" \
   bash -c "cd '$ROOT_DIR/frontend' && pnpm e2e"; then
   fail CA6-E2E "cd frontend && pnpm e2e falhou"
 fi
 
 # Provas do QA (qa/ca-6-extra.spec.cjs). Sem a de senha errada: o E2E acima já gastou a do minuto.
-if ! flock ~/.cache/maestri-pesado.lock \
-  systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
+if ! flock -w 2700 ~/.cache/maestri-pesado.lock \
+  "${LIMITE_MEMORIA[@]}" \
   bash -c "cd '$ROOT_DIR/frontend' && NODE_PATH=\$PWD/node_modules pnpm exec playwright test \
     -c ../qa/ca-6-extra.config.cjs --grep-invert @senha-errada"; then
   fail CA6-EXTRA "provas do QA em qa/ca-6-extra.spec.cjs falharam"

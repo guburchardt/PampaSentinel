@@ -6,6 +6,10 @@ set -uo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/infra/compose.yml"
 ENV_FILE="$ROOT_DIR/.env"
+LIMITE_MEMORIA=()
+if systemctl --user show-environment >/dev/null 2>&1; then
+  LIMITE_MEMORIA=(systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0)
+fi
 
 fail() {
   local exemplo="$1"

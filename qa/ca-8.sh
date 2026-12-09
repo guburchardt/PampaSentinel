@@ -61,7 +61,7 @@ garantir_infra || fail CA8-EX1 "infra não subiu"
 # CA8-EX1: make gates no repo limpo sai com 0 e lista os 15 gates com OK
 GATES_LOG="$TMP_OUT/gates.log"
 GATES_RC=0
-systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
+"${LIMITE_MEMORIA[@]}" \
   make -C "$ROOT_DIR" gates >"$GATES_LOG" 2>&1 || GATES_RC=$?
 
 EXPECTED_GATES=(
@@ -163,7 +163,7 @@ def funcao_morta_para_teste_vulture() -> int:
 EOF
 ADV1_LOG="$TMP_OUT/gates_adv1.log"
 ADV1_RC=0
-systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \
+"${LIMITE_MEMORIA[@]}" \
   make -C "$TMP_WT" gates >"$ADV1_LOG" 2>&1 || ADV1_RC=$?
 ADV1_OK=1
 (( ADV1_RC != 0 )) || { ADV1_OK=0; reprovar CA8-ADV1 "make gates saiu com 0 com função morta"; }
