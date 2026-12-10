@@ -22,6 +22,10 @@ Ações que só o Gustavo pode fazer. Fonte única; o second brain só aponta pa
       regras não permite distribuir. Decidir: repo privado, ou tirar o arquivo do git e baixar as regras no gate.
       (SEG-R1-C4-2, rodada 1.)
 
+- [ ] (Não bloqueia; faixa C da rodada 1, concluída com ressalva.) Itens que o QA não provou na máquina da equipe
+  (R1-C-PROVA-QA.md): tempo do primeiro `up` com download das imagens; memória do profile `obs` sob carga (em repouso,
+  ≈ 724 MiB); Grafana no navegador (passo do ROTEIRO-C); Windows e macOS. Confira pelo `.maestri/entregas/ROTEIRO-C.md`.
+
 ## Feitos
 - [x] 2026-12-08: chave do LangSmith Cloud (Service Key) no `.env` como `LANGSMITH_API_KEY`; a rodada 3 confirma o nome
       pela skill contrato-externo.
