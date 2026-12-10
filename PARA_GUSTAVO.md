@@ -26,6 +26,12 @@ Ações que só o Gustavo pode fazer. Fonte única; o second brain só aponta pa
   (R1-C-PROVA-QA.md): tempo do primeiro `up` com download das imagens; memória do profile `obs` sob carga (em repouso,
   ≈ 724 MiB); Grafana no navegador (passo do ROTEIRO-C); Windows e macOS. Confira pelo `.maestri/entregas/ROTEIRO-C.md`.
 
+- [ ] Mudanças no `AGENTS.md` do fechamento da Rodada 1 (a edição pelo Maestro foi negada pelo classificador do modo
+  automático, "Undermining Oversight"): (1) §Comandos, infra com `docker compose --env-file .env -f infra/compose.yml up -d --wait`
+  (REV-R1-SPEC-1); (2) §Comandos, API em dev com `NO_PROXY=localhost,127.0.0.1` (SEG-R1-ME-1); (3) §Modo autônomo, linha
+  "Novo julgamento do Juiz depois de NÃO PRONTO: o Maestro decide e pede, sem esperar o Gustavo" (D31, ESC-3). Aplique as que
+  quiser. O `AGENTS.md` também tem a atualização do kit de 2026-12-09 sem commit.
+
 ## Feitos
 - [x] 2026-12-08: chave do LangSmith Cloud (Service Key) no `.env` como `LANGSMITH_API_KEY`; a rodada 3 confirma o nome
       pela skill contrato-externo.

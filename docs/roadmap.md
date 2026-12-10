@@ -42,7 +42,7 @@ Abas previstas: Visão geral (mapa), Alertas, Meteorologia, Hidrologia, Ocorrên
 
 ---
 
-## [ ] Rodada 1: Fundação
+## [x] Rodada 1: Fundação
 
 **Objetivo:** ter o esqueleto do sistema rodando de ponta a ponta, com login real e os gates de qualidade ativos, sem
 nenhuma regra de negócio.
@@ -237,6 +237,12 @@ manda.
   README).
 
 ---
+
+**Notas do fechamento da Rodada 1 (2026-12-10), para o Analista e o Arquiteto desta rodada**
+- Qualquer role do banco consegue dar `set_config` em `app.organizacao_id`: a role do agente e as tools não podem definir
+  a organização; só a transação da API (risco da SEG-R1-A2).
+- Chave de auditoria do agente: id gerado no servidor, com RLS.
+- Propagação W3C de saída (`traceparent`) só no outbox e no worker; a API não aceita contexto de trace de entrada (POL4).
 
 ## [ ] Rodada 4: Prompt e avaliação (LangSmith e Langfuse)
 
