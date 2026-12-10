@@ -172,14 +172,27 @@ assert_401_envelope CA5-ADV2 "$C_KID" "$TMP_DIR/kid.json" "token_invalido"
 pass CA5-ADV1 "headers malformados e kid desconhecido retornam 401 sem 500"
 
 # CA5-ADV3: Keycloak parado com JWKS em cache -> token válido segue 200; kid desconhecido -> 401
+KC_CID="$(dc ps -aq keycloak)"
+printf '[INFO] keycloak antes da parada: container=%s estado=%s StartedAt=%s\n' "${KC_CID:0:12}" \
+  "$(docker inspect -f '{{.State.Status}}' "$KC_CID" 2>/dev/null)" "$(docker inspect -f '{{.State.StartedAt}}' "$KC_CID" 2>/dev/null)"
 dep_down keycloak || fail CA5-ADV3 "falha ao parar keycloak"
+if [[ "$QA_PROXY" == "1" ]]; then
+  printf '[INFO] modo proxy (QA_PROXY=1): quem caiu foi o proxy do QA, não o container\n'
+else
+  KC_ESTADO="$(docker inspect -f '{{.State.Status}}' "$KC_CID" 2>/dev/null)"
+  KC_JWKS_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "${OIDC_JWKS_URL:-http://localhost:8190/realms/pampasentinel/protocol/openid-connect/certs}" || true)"
+  printf '[INFO] keycloak parado de verdade: estado=%s, GET do JWKS no Keycloak=%s (000 = sem resposta)\n' "$KC_ESTADO" "$KC_JWKS_CODE"
+  [[ "$KC_ESTADO" == "exited" && "$KC_JWKS_CODE" == "000" ]] || fail CA5-ADV3 "o Keycloak não parou de verdade (estado=$KC_ESTADO, jwks=$KC_JWKS_CODE)"
+fi
 C_CACHED="$(call_me "$TMP_DIR/cached.json" -H "Authorization: Bearer $TOKEN_DEV")"
 [[ "$C_CACHED" == "200" ]] || fail CA5-ADV3 "com keycloak parado e JWKS em cache, token válido retornou $C_CACHED (esperado 200)"
 
 C_KID_OFF="$(call_me "$TMP_DIR/kid_off.json" -H "Authorization: Bearer ${FORGED_TOKENS[4]}")"
 assert_401_envelope CA5-ADV3 "$C_KID_OFF" "$TMP_DIR/kid_off.json" "token_invalido"
 
+printf '[INFO] com o Keycloak parado: token em cache=%s, kid desconhecido=%s\n' "$C_CACHED" "$C_KID_OFF"
 dep_up keycloak || fail CA5-ADV3 "falha ao religar keycloak"
+printf '[INFO] keycloak religado: estado=%s\n' "$(docker inspect -f '{{.State.Status}}/{{.State.Health.Status}}' "$(dc ps -aq keycloak)" 2>/dev/null)"
 pass CA5-ADV3 "JWKS em cache mantém 200 e kid desconhecido dá 401 com Keycloak parado"
 
 # CA5-CORS (Ajuste CA-5 11): OPTIONS /api/me

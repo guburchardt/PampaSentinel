@@ -53,7 +53,13 @@ require_file CA8-EX1 "$COMPOSE_FILE"
 require_file CA8-EX1 "$ENV_FILE"
 
 # Sem load_env: make gates roda como o usuário o roda, sem o .env exportado no shell.
+# O estado inicial tem de ser limpo: só assim "git status igual ao de antes" (CA8-ADV3) prova que as mordidas não deixaram
+# nada. Para julgar o HEAD, rode de um git worktree do HEAD (o trabalho alheio do Ground fica onde está).
 STATUS_BEFORE="$(git -C "$ROOT_DIR" status --porcelain)"
+if [[ -n "$STATUS_BEFORE" ]]; then
+  fail CA8-EX1 "estado inicial sujo em $ROOT_DIR (rode de um git worktree do HEAD): $(tr '\n' ';' <<<"$STATUS_BEFORE")"
+fi
+printf '[INFO] estado inicial limpo em %s (HEAD %s)\n' "$ROOT_DIR" "$(git -C "$ROOT_DIR" rev-parse --short HEAD)"
 
 # Garante infra no ar para os testes de integração dos gates
 garantir_infra || fail CA8-EX1 "infra não subiu"
@@ -191,7 +197,7 @@ remover_copia
 STATUS_AFTER="$(git -C "$ROOT_DIR" status --porcelain)"
 if git -C "$ROOT_DIR" worktree list --porcelain | grep -qF "$TMP_WT"; then
   reprovar CA8-ADV3 "a cópia continua registrada em git worktree list"
-elif [[ "$STATUS_BEFORE" != "$STATUS_AFTER" ]]; then
+elif [[ -n "$STATUS_AFTER" || "$STATUS_BEFORE" != "$STATUS_AFTER" ]]; then
   reprovar CA8-ADV3 "git status mudou: $(diff <(echo "$STATUS_BEFORE") <(echo "$STATUS_AFTER"))"
 else
   pass CA8-ADV3 "cópia removida e árvore igual à de antes"

@@ -128,6 +128,21 @@ with opener.open(req, timeout=5) as resp:
 ' 2>/dev/null || echo -1
 }
 
+rmq_conn_nomes() {
+  python3 - <<'PY' 2>/dev/null || echo "?"
+import base64, json, os, urllib.request
+auth = base64.b64encode((os.environ["RABBITMQ_USUARIO"] + ":" + os.environ["RABBITMQ_SENHA"]).encode()).decode()
+req = urllib.request.Request("http://localhost:15682/api/connections", headers={"Authorization": "Basic " + auth})
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+with opener.open(req, timeout=5) as resp:
+    print(", ".join(sorted((c.get("user_provided_name") or c.get("name", "?")) for c in json.loads(resp.read().decode()))))
+PY
+}
+
+# Roteiro do ajuste (5): só worker e scheduler conectados, com a API parada. Registro: quem escuta na porta de teste da
+# API e a lista de conexões que o RabbitMQ enxerga.
+[[ -z "$(port_pid "$API_PORT")" ]] || fail CA7-EX3 "a API de teste (porta $API_PORT) está no ar durante a contagem"
+printf '[INFO] API de teste parada: nada escutando na porta %s\n' "$API_PORT"
 CONNS=""
 for _ in $(seq 1 25); do
   CONNS="$(rmq_conn_count)"
@@ -135,6 +150,7 @@ for _ in $(seq 1 25); do
   sleep 0.2
 done
 [[ "$CONNS" == "2" ]] || fail CA7-EX3 "conexões no RabbitMQ='$CONNS' (esperado 2)"
+printf '[INFO] conexões no RabbitMQ com worker e scheduler no ar: %s (%s)\n' "$CONNS" "$(rmq_conn_nomes)"
 
 sigterm_and_check_exit CA7-EX3 "$W2_PID" "$LOG_W2" 0
 sigterm_and_check_exit CA7-EX3 "$S2_PID" "$LOG_S2" 0
@@ -146,6 +162,7 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 [[ "$CONNS_AFTER" == "0" ]] || fail CA7-EX3 "conexões no RabbitMQ após SIGTERM='$CONNS_AFTER' (esperado 0)"
+printf '[INFO] conexões no RabbitMQ depois dos dois SIGTERM: %s\n' "$CONNS_AFTER"
 pass CA7-EX3 "contagem de conexões no RabbitMQ: 2 no ar -> 0 após SIGTERM"
 
 # CA7-EX4: API com --reload (AGENTS.md) responde /health/live 200; API sem --reload encerra no SIGTERM
@@ -188,6 +205,15 @@ pass CA7-ADV1 "SIGTERM 0,5s após start encerra limpo com 0"
 
 # CA7-ADV2: RabbitMQ parado -> worker faz retry com log JSON -> SIGTERM durante retry sai 0
 dep_down rabbitmq || fail CA7-ADV2 "falha ao parar rabbitmq"
+if [[ "$QA_PROXY" == "1" ]]; then
+  printf '[INFO] modo proxy (QA_PROXY=1): quem caiu foi o proxy do QA, não o RabbitMQ\n'
+else
+  RMQ_ESTADO="$(docker inspect -f '{{.State.Status}}' "$(dc ps -aq rabbitmq)" 2>/dev/null)"
+  RMQ_TCP=aberta
+  (exec 3<>"/dev/tcp/127.0.0.1/${RABBITMQ_PORTA:-5682}") 2>/dev/null || RMQ_TCP=recusada
+  printf '[INFO] RabbitMQ parado de verdade: container=%s, conexão TCP à porta %s=%s\n' "$RMQ_ESTADO" "${RABBITMQ_PORTA:-5682}" "$RMQ_TCP"
+  [[ "$RMQ_ESTADO" == "exited" && "$RMQ_TCP" == "recusada" ]] || fail CA7-ADV2 "RabbitMQ não parou de verdade (container=$RMQ_ESTADO, tcp=$RMQ_TCP)"
+fi
 LOG_RETRY="$TMP_DIR/worker_retry.log"
 (cd "$ROOT_DIR/backend" && exec uv run python -m app.worker >"$LOG_RETRY" 2>&1) &
 WR_PID=$!
@@ -202,6 +228,7 @@ for _ in $(seq 1 75); do
   sleep 0.2
 done
 (( RETRY_OK == 1 )) || fail CA7-ADV2 "worker não logou evento JSON rabbitmq_indisponivel com RabbitMQ parado"
+printf '[INFO] primeira linha JSON de retry: %s\n' "$(jq -c 'select(.event == "rabbitmq_indisponivel") | {event, level, nova_tentativa_em_s, excecao, timestamp}' "$LOG_RETRY" | head -n 1)"
 
 t0="$(date +%s.%N)"
 kill -TERM "$WR_PID" 2>/dev/null || fail CA7-ADV2 "worker morreu antes do SIGTERM durante retry"
@@ -215,6 +242,7 @@ assert_all_json_lines CA7-ADV2 "$LOG_RETRY"
 if pgrep -f '[a]pp\.worker' >/dev/null 2>&1; then
   fail CA7-ADV2 "app.worker permaneceu vivo após SIGTERM no retry"
 fi
+printf '[INFO] SIGTERM durante o retry: saída=%s em %ss; pgrep -f [a]pp.worker vazio\n' "$rc" "$elapsed"
 dep_up rabbitmq || fail CA7-ADV2 "falha ao religar rabbitmq"
 pass CA7-ADV2 "retry com RabbitMQ parado só emite JSON e encerra com 0 no SIGTERM"
 

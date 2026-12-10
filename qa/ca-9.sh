@@ -58,6 +58,34 @@ if [[ -n "$(port_pid "$API_PORT")" ]]; then
   fail CA9-EX1 "porta $API_PORT já está ocupada; libere-a ou use CA9_API_PORT (o script precisa do stdout da API)"
 fi
 
+# Prometheus: a métrica de requisições do OTel HTTP (D22) é a contagem do histograma de duração, com o modelo da rota em
+# http_target (o 404 de rota inexistente sai sem esse rótulo). Consulta que falha ou volta vazia reprova: nada de `|| true`.
+PROM="http://localhost:9140/api/v1/query"
+METRICA="http_server_duration_milliseconds_count"
+prom() {
+  local resposta
+  resposta="$(curl -sf --max-time 5 --get --data-urlencode "query=$1" "$PROM")" || return 1
+  [[ -n "$resposta" ]] && jq -e '.status == "success"' <<<"$resposta" >/dev/null 2>&1 || return 1
+  printf '%s' "$resposta"
+}
+# soma dos valores das séries da consulta (0 se não há série): o contador da métrica de um rótulo/status
+prom_soma() {
+  local resposta
+  resposta="$(prom "$1")" || return 1
+  jq -r '[.data.result[].value[1] | tonumber] | add // 0' <<<"$resposta"
+}
+Q_200="${METRICA}{http_target=\"/api/me\",http_status_code=\"200\"}"
+Q_401="${METRICA}{http_target=\"/api/me\",http_status_code=\"401\"}"
+Q_404="${METRICA}{http_status_code=\"404\"}"
+BASE_200="$(prom_soma "$Q_200")" || fail CA9-EX2 "Prometheus não respondeu a consulta de base (200) antes da API subir"
+BASE_401="$(prom_soma "$Q_401")" || fail CA9-EX2 "Prometheus não respondeu a consulta de base (401)"
+BASE_404="$(prom_soma "$Q_404")" || fail CA9-EX2 "Prometheus não respondeu a consulta de base (404)"
+printf '[INFO] base no Prometheus antes desta execução: /api/me 200=%s, /api/me 401=%s, 404=%s\n' "$BASE_200" "$BASE_401" "$BASE_404"
+# O Collector soma o que a API nova exporta à série que já existe: a contribuição desta execução é o valor lido menos a base.
+# Cada contagem é diferente da base e das outras, para o delta só poder vir das requisições desta execução.
+N_200=3; N_401=4; N_404=5
+printf '[INFO] requisições desta execução: /api/me 200 x%s, 401 x%s, 404 x%s\n' "$N_200" "$N_401" "$N_404"
+
 (cd "$ROOT_DIR/backend" && uv sync --quiet) || fail CA9-EX1 "uv sync falhou"
 
 LOG_API="$TMP_DIR/api.log"
@@ -77,21 +105,26 @@ get_me_status() {
 }
 
 # Requisições positivas e adversariais
-C200="$(get_me_status "$TOKEN_DEV")"
-[[ "$C200" == "200" ]] || fail CA9-EX1 "GET /api/me com token válido retornou $C200"
+for _ in $(seq 1 "$N_200"); do
+  C200="$(get_me_status "$TOKEN_DEV")"
+  [[ "$C200" == "200" ]] || fail CA9-EX1 "GET /api/me com token válido retornou $C200"
+done
 
 CLIVE="$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/health/live")"
 [[ "$CLIVE" == "200" ]] || fail CA9-EX1 "GET /health/live retornou $CLIVE"
 
-C401_1="$(get_me_status "$TOKEN_BAD")"
-[[ "$C401_1" == "401" ]] || fail CA9-ADV1 "token adulterado retornou $C401_1"
-
-C401_2="$(get_me_status "$TOKEN_MALFORMADO")"
-[[ "$C401_2" == "401" ]] || fail CA9-ADV1 "token malformado retornou $C401_2"
+# 401: alterna token adulterado e malformado
+for i in $(seq 1 "$N_401"); do
+  if (( i % 2 )); then TOK_401="$TOKEN_BAD"; else TOK_401="$TOKEN_MALFORMADO"; fi
+  C401="$(get_me_status "$TOK_401")"
+  [[ "$C401" == "401" ]] || fail CA9-ADV1 "token inválido ($i) retornou $C401"
+done
 
 RAW_ID="rota-crua-ca9-99999"
-C404="$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/api/me/${RAW_ID}")"
-[[ "$C404" == "404" ]] || fail CA9-ADV2 "GET /api/me/${RAW_ID} retornou $C404"
+for i in $(seq 1 "$N_404"); do
+  C404="$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/api/me/${RAW_ID}-$i")"
+  [[ "$C404" == "404" ]] || fail CA9-ADV2 "GET /api/me/${RAW_ID}-$i retornou $C404"
+done
 
 # Pequena espera para flush de logs locais
 sleep 1
@@ -135,14 +168,10 @@ NS_START="$(($(date +%s) - 300))000000000"
 
 for _ in $(seq 1 30); do
   if (( PROM_OK == 0 )); then
-    PROM_JSON="$(curl -sf --get --data-urlencode 'query={__name__=~"http.*"}' "http://localhost:9140/api/v1/query" || true)"
-    if [[ -n "$PROM_JSON" ]] && printf '%s' "$PROM_JSON" | jq -e '
-      .status == "success"
-      and ([.data.result[] | select(
-        ([.metric | to_entries[] | select(.value == "/api/me")] | length) > 0
-        and ((.value[1] | tonumber) >= 1)
-      )] | length) >= 1
-    ' >/dev/null 2>&1; then
+    V_200="$(prom_soma "$Q_200" || echo -1)"
+    V_401="$(prom_soma "$Q_401" || echo -1)"
+    V_404="$(prom_soma "$Q_404" || echo -1)"
+    if (( V_200 - BASE_200 == N_200 && V_401 - BASE_401 == N_401 && V_404 - BASE_404 == N_404 )); then
       PROM_OK=1
     fi
   fi
@@ -177,13 +206,28 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 
-(( PROM_OK == 1 )) || fail CA9-EX2 "Prometheus não retornou série HTTP com rota /api/me >= 1 em 60s"
+(( PROM_OK == 1 )) || fail CA9-EX2 "Prometheus não chegou às contagens desta execução em 60s (lido: 200=$V_200, 401=$V_401, 404=$V_404; base $BASE_200/$BASE_401/$BASE_404; enviadas $N_200/$N_401/$N_404)"
+printf '[PROM] contribuição desta execução na série da rota /api/me: 200 = %s - %s = %s (enviadas %s); 401 = %s - %s = %s (enviadas %s)\n' \
+  "$V_200" "$BASE_200" "$((V_200 - BASE_200))" "$N_200" "$V_401" "$BASE_401" "$((V_401 - BASE_401))" "$N_401"
+# respostas completas do Prometheus, para o anexo
+printf '[PROM] resposta, rota /api/me (rótulo http_target):\n'
+prom "${METRICA}{http_target=\"/api/me\"}" | jq -c '.data.result[] | {metric: (.metric | del(.job, .instance, .otel_scope_name, .otel_scope_schema_url, .otel_scope_version)), valor: .value[1]}' \
+  || fail CA9-EX2 "consulta final da rota falhou"
 [[ -n "$LOKI_TRACE_ID" ]] || fail CA9-EX2 "Loki não retornou a linha de /api/me desta execução (trace_id=$TRACE_EXEC) em 60s"
 (( TEMPO_OK == 1 )) || fail CA9-EX2 "Tempo não retornou spans para trace_id=$LOKI_TRACE_ID em 60s"
 
-# CA9-ADV2: 404 com caminho cru não pode aparecer em label no Prometheus
-PROM_404_JSON="$(curl -sf --get --data-urlencode 'query={__name__=~"http.*"}' "http://localhost:9140/api/v1/query" || true)"
-if printf '%s' "$PROM_404_JSON" | grep -qF "$RAW_ID"; then
+# CA9-ADV2: o 404 de rota inexistente é contado (resultado válido, não vazio) e o caminho cru não vira rótulo
+PROM_404_JSON="$(prom "$Q_404")" || fail CA9-ADV2 "consulta do 404 ao Prometheus falhou ou voltou vazia"
+printf '[PROM] resposta, 404 (todas as séries com status 404):\n'
+jq -c '.data.result[] | {metric: (.metric | del(.job, .instance, .otel_scope_name, .otel_scope_schema_url, .otel_scope_version)), valor: .value[1]}' <<<"$PROM_404_JSON"
+jq -e '(.data.result | length) >= 1' <<<"$PROM_404_JSON" >/dev/null || fail CA9-ADV2 "nenhuma série de 404 no Prometheus"
+(( V_404 - BASE_404 == N_404 )) || fail CA9-ADV2 "contagem de 404 $V_404 - base $BASE_404 != $N_404 enviados"
+printf '[PROM] contribuição desta execução nos 404 (rota inexistente): %s - %s = %s (enviados %s)\n' "$V_404" "$BASE_404" "$((V_404 - BASE_404))" "$N_404"
+if jq -e '[.data.result[].metric | to_entries[] | .value | tostring | select(contains("rota-crua"))] | length > 0' <<<"$PROM_404_JSON" >/dev/null; then
   fail CA9-ADV2 "caminho cru '$RAW_ID' de 404 vazou em série do Prometheus"
 fi
-pass CA9-EX2 "Prometheus, Loki e Tempo correlacionados via trace_id=$LOKI_TRACE_ID sem vazamento de rota 404"
+PROM_TODAS="$(prom "{__name__=~\"http.*\"}")" || fail CA9-ADV2 "consulta geral ao Prometheus falhou"
+if grep -qF "$RAW_ID" <<<"$PROM_TODAS"; then
+  fail CA9-ADV2 "caminho cru '$RAW_ID' de 404 vazou em série do Prometheus"
+fi
+pass CA9-EX2 "Prometheus (contagens exatas desta execução), Loki e Tempo correlacionados via trace_id=$LOKI_TRACE_ID; 404 contado sem rota crua"
