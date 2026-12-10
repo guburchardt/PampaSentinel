@@ -1,0 +1,89 @@
+# Observabilidade, só com --profile obs. Sem volume nomeado: dado de dev, some ao recriar o container.
+#
+# O compose interpola todos os serviços mesmo com o profile desligado. Por isso nada aqui usa ${VAR:?}: derrubaria a
+# pilha base. A senha vazia do Grafana é barrada no start dele.
+x-busybox: &busybox
+  # Collector e Tempo não têm shell: um busybox estático, montado só para o healthcheck.
+  type: image
+  source: busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478
+  target: /busybox
+
+x-saude: &saude
+  interval: 5s
+  timeout: 5s
+  retries: 12
+  start_period: 40s
+
+services:
+  otel-collector:
+    profiles: [obs]
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    command: ["--config", "/etc/otelcol/config.yaml"]
+    ports:
+      - "127.0.0.1:4348:4318"
+    volumes:
+      - ./obs/collector.yaml:/etc/otelcol/config.yaml:ro
+      - *busybox
+    healthcheck:
+      <<: *saude
+      test: ["CMD", "/busybox/bin/wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/"]
+
+  prometheus:
+    profiles: [obs]
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    ports:
+      - "127.0.0.1:9140:9090"
+    volumes:
+      - ./obs/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      <<: *saude
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+
+  loki:
+    profiles: [obs]
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: ["-config.file=/etc/loki/config.yaml"]
+    ports:
+      - "127.0.0.1:3140:3100"
+    volumes:
+      - ./obs/loki.yaml:/etc/loki/config.yaml:ro
+    healthcheck:
+      <<: *saude
+      # Consulta o próprio /ready.
+      test: ["CMD", "/usr/bin/loki", "-health"]
+
+  tempo:
+    profiles: [obs]
+    image: grafana/tempo:2.10.10@sha256:12b0820f13ffa10ce956b6e9acc3b03f3cffded99109be6cc09d106fe56e5d38
+    command: ["-config.file=/etc/tempo/config.yaml"]
+    ports:
+      - "127.0.0.1:3240:3200"
+    volumes:
+      - ./obs/tempo.yaml:/etc/tempo/config.yaml:ro
+      - *busybox
+    healthcheck:
+      <<: *saude
+      test: ["CMD", "/busybox/bin/wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3200/ready"]
+
+  grafana:
+    profiles: [obs]
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_SENHA:-}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      # As três fontes de dados vêm na imagem; sem isto o boot baixaria plugins da internet.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    # Sem senha, o Grafana criaria admin/admin.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "defina GRAFANA_ADMIN_SENHA no .env da raiz (scripts/env-dev.sh)" >&2; exit 1; }; exec /run.sh'
+    ports:
+      - "127.0.0.1:3040:3000"
+    volumes:
+      - ./obs/grafana-fontes.yaml:/etc/grafana/provisioning/datasources/pampasentinel.yaml:ro
+    healthcheck:
+      <<: *saude
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]

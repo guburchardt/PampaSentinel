@@ -1,0 +1,13 @@
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font: var(--type-body-sm);
+  letter-spacing: var(--tracking-body-sm);
+}
+
+/* Foco visível pelo teclado (DESIGN.md, elevação 3). Para dentro, para não ser cortado na borda. */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}

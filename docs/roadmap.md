@@ -37,11 +37,12 @@ Abas previstas: Visão geral (mapa), Alertas, Meteorologia, Hidrologia, Ocorrên
 | 1 | Fundação | nada |
 | 2 | Ingestão, alertas e painel | 1 |
 | 3 | Chat com OpenUI | 1 e 2 |
-| 4 | RAG híbrido com avaliação | 3 |
+| 4 | Prompt e avaliação (LangSmith e Langfuse) | 3 |
+| 5 | RAG híbrido com avaliação | 4 |
 
 ---
 
-## [ ] Rodada 1: Fundação
+## [x] Rodada 1: Fundação
 
 **Objetivo:** ter o esqueleto do sistema rodando de ponta a ponta, com login real e os gates de qualidade ativos, sem
 nenhuma regra de negócio.
@@ -54,6 +55,8 @@ nenhuma regra de negócio.
 - Profile `obs` com OpenTelemetry Collector, Prometheus, Loki, Tempo e Grafana; log em JSON com `trace_id`.
 - Login de ponta a ponta: SPA com Authorization Code + PKCE, API validando o JWT, uma rota protegida e o app shell
   com as abas vazias, no visual do `DESIGN.md`.
+- Tela de login do Keycloak no tema do app (tokens do `DESIGN.md`, pt-BR), pedido do Gustavo em 2026-12-08 (CA-10 da
+  SPEC).
 - Gates do `AGENTS.md` rodando: lint, type-check, testes, `import-linter`, código morto, dependências e
   vulnerabilidade. Health checks de vida e de prontidão.
 
@@ -98,6 +101,10 @@ nenhuma regra de negócio.
   normaliza de forma idempotente, com DLQ.
 - Resiliência por fonte: timeout, bulkhead, circuit breaker, retry e limite de taxa; consumidor pausa com o breaker
   aberto.
+- Proveniência de todo dado (base da rastreabilidade da IA, pedido do Gustavo em 2026-12-08): cada observação,
+  ocorrência e alerta guarda a fonte, o identificador externo (estação, protocolo), o instante da medição, o instante
+  da coleta, o id do payload bruto e a versão do normalizador; o alerta guarda a regra, a versão dela e as leituras
+  que o dispararam. O payload bruto é imutável.
 - Regras de alerta ilustrativas no contexto `alertas`, com abertura e encerramento por evento.
 - Painel de consulta com filtros (município, período, variável, fonte), painel de alertas com polling configurável
   (padrão 60 s) e mapa na Visão geral. RLS por organização e município. Throttling de entrada.
@@ -121,6 +128,9 @@ nenhuma regra de negócio.
    da aplicação.
 6. As consultas críticas do painel não fazem varredura sequencial nas tabelas grandes (teste por `EXPLAIN`), e a
    métrica de atraso por fonte existe no Prometheus.
+7. De qualquer valor do painel e de qualquer alerta, uma consulta chega ao payload bruto que o originou (fonte, id
+   externo, instantes, versão do normalizador e, no alerta, regra e leituras); um teste percorre o caminho de ponta a
+   ponta.
 
 **Dependências**
 - Rodada 1.
@@ -152,9 +162,39 @@ manda.
   tipadas que chamam os casos de uso do painel com role somente leitura.
 - Biblioteca de componentes do OpenUI: os prontos (tabela, gráficos, cartões) e os próprios (mapa e cartão de alerta),
   com o prompt de sistema gerado pela CLI do OpenUI.
+- UI gerada bonita e coerente com o produto (pedido do Gustavo, 2026-12-08): todo componente do OpenUI, pronto ou
+  próprio, usa os tokens do `DESIGN.md` (tokens.css como fonte única), com severidade de alerta na escala própria
+  (rótulo e ícone, D4). Cada componente tem descrição e exemplos no prompt dizendo quando usar e quando não usar
+  (ex.: série temporal → gráfico de linha com unidade e período; comparação entre municípios → tabela ordenada;
+  área de risco → mapa). Uma galeria de referência mostra cada componente renderizado com dado de exemplo.
+- Rastreabilidade de toda resposta da IA (pedido do Gustavo, 2026-12-08): registro de auditoria próprio, no schema
+  `assistente`, só de inserção (a role da aplicação não tem UPDATE nem DELETE), com id da resposta, `trace_id` (o
+  mesmo no Tempo, no LangSmith e no Langfuse), usuário em hash e organização, aba, versão do prompt, modelo e
+  parâmetros, cada tool chamada com entrada e saída, e os ids de proveniência dos dados usados (rodada 2). Na tela,
+  cada componente gerado mostra fonte e horário do dado e um "ver rastreio" que abre essa cadeia. O registro não
+  depende das ferramentas externas, que são do protótipo.
+- Guardrails (aprovados pelo Gustavo em 2026-12-08; a lista é viva, ver rodada 4):
+  - Entrada: limite de requisições por usuário e de tamanho da mensagem; dado pessoal (CPF, telefone, nome)
+    mascarado antes do LLM e do trace (middleware de PII do LangChain, com reconhecedor de CPF próprio).
+  - Tools: só tools tipadas, sem SQL livre; lista de tools liberadas por aba; role somente leitura sobre views com o
+    RLS do próprio usuário (o agente não vê o que o usuário não vê); `statement_timeout`; limite de chamadas de tool
+    por turno.
+  - Saída: OpenUI validado pelo parser; todo número exibido conferido contra o resultado de uma tool; citação
+    obrigatória quando vem de documento; dado pessoal mascarado também na saída.
+  - Comportamento: o agente só consulta e explica, nunca executa ação; recomendação sobre evacuação, alerta oficial ou
+    decisão operacional sai marcada "requer validação técnica"; fora do escopo → recusa educada.
+  - Operação: semáforo, timeout e breaker na frente do LLM; LLM fora não derruba os painéis.
+  - Bibliotecas: middleware do LangChain, Pydantic e verificadores próprios. NeMo Guardrails e Guardrails AI ficam
+    fora, salvo se o eval da rodada 4 mostrar falha que eles resolvam.
+- Políticas em `docs/politicas-ia.md` (criado nesta rodada): dados e LGPD (nenhum dado pessoal ao LLM nem ao trace;
+  envio a serviço externo só no protótipo); uso (a IA assessora, não decide; validação técnica humana obrigatória);
+  retenção (sugestão: auditoria 5 anos, trace externo 30 dias, a confirmar com o órgão); recusa e escalação (temas
+  recusados e a quem encaminhar); mudança de prompt ou de guardrail só com eval aprovado e versão registrada.
+- Validação da saída: o parser do OpenUI confere cada resposta; resposta inválida volta ao modelo com o erro, uma
+  vez, e depois cai num texto simples tratado. Os números exibidos têm de vir das tools (nada inventado).
 - Um painel de chat com thread e contexto por aba, threads guardadas no backend por usuário.
-- Trace de cada conversa no LangSmith Cloud e um dataset de avaliação com perguntas de referência; semáforo de
-  concorrência na frente do LLM.
+- Trace de cada conversa no LangSmith Cloud e no Langfuse; semáforo de concorrência na frente do LLM. A avaliação
+  completa é da rodada 4; aqui entra só o conjunto de perguntas de referência que o E2E usa.
 
 **Não entra**
 - RAG sobre documentos.
@@ -169,8 +209,17 @@ manda.
 3. A thread de uma aba não aparece em outra aba nem para outro usuário.
 4. O agente não consegue escrever no banco: um teste tenta uma escrita pela conexão do agente e recebe erro de
    permissão.
-5. O dataset de avaliação roda por um comando e registra o resultado no LangSmith; a nota mínima é definida na SPEC.
+5. Todo componente renderizado (galeria e respostas do E2E) passa no teste de paridade de tokens e no axe sem violação
+   séria; capturas em 1440 e 360 px conferidas pelo QA contra o `DESIGN.md`.
 6. Com o LLM fora do ar, o chat mostra erro tratado e os painéis seguem respondendo.
+7. Resposta com OpenUI Lang inválido: o teste prova o reenvio com o erro e o texto simples no fim; número exibido que
+   não veio de uma tool reprova o teste.
+8. Rastreabilidade: para uma resposta do E2E, um comando parte do id da resposta e devolve prompt (versão), modelo,
+   tools com entrada e saída e os payloads brutos de cada número exibido; o mesmo `trace_id` existe no Tempo, no
+   LangSmith e no Langfuse; UPDATE ou DELETE no registro pela role da aplicação → erro de permissão; o "ver rastreio"
+   da tela mostra a mesma cadeia (E2E).
+9. Cada guardrail da lista tem ao menos um caso no conjunto de referência que prova que ele barra (e um que prova
+   que o uso legítimo passa); o `docs/politicas-ia.md` existe e cita o guardrail que aplica cada política.
 
 **Dependências**
 - Rodadas 1 e 2.
@@ -189,7 +238,72 @@ manda.
 
 ---
 
-## [ ] Rodada 4: RAG híbrido com avaliação
+**Notas do fechamento da Rodada 1 (2026-12-10), para o Analista e o Arquiteto desta rodada**
+- Qualquer role do banco consegue dar `set_config` em `app.organizacao_id`: a role do agente e as tools não podem definir
+  a organização; só a transação da API (risco da SEG-R1-A2).
+- Chave de auditoria do agente: id gerado no servidor, com RLS.
+- Propagação W3C de saída (`traceparent`) só no outbox e no worker; a API não aceita contexto de trace de entrada (POL4).
+
+## [ ] Rodada 4: Prompt e avaliação (LangSmith e Langfuse)
+
+Pedido do Gustavo em 2026-12-08: validar o melhor prompt no Langfuse junto com o LangSmith, com eval completo por
+dataset, técnicas de prompt engineering e bibliotecas de refinamento e validação de prompt.
+
+**Objetivo:** escolher o prompt do agente por medição, não por impressão: versões de prompt comparadas no mesmo
+dataset, nas duas ferramentas, com a vencedora fixada e uma guarda de regressão.
+
+**Entra**
+- Langfuse self-hosted num profile próprio do compose (`llmops`), coerente com o caminho on-premises; trace e score
+  nos dois (LangSmith Cloud e Langfuse) a partir da mesma execução. Se a memória não couber (medir), Langfuse Cloud,
+  com a chave como ação do Gustavo no `PARA_GUSTAVO.md`.
+- Dataset versionado no repo, em português, com perguntas de referência por aba, casos de borda (pergunta ambígua,
+  município inexistente, período sem dado), pedidos fora do escopo e tentativas de prompt injection; cada item com a
+  resposta esperada (tools chamadas, componente esperado, números de referência).
+- Avaliação em três camadas: determinística (parser do OpenUI, tool certa, números iguais aos da tool, componente
+  esperado); LLM-as-judge com rubrica escrita (utilidade, fidelidade aos dados, adequação do componente, clareza
+  em pt-BR), calibrado contra uma amostra rotulada à mão pelo Maestro; visual (captura renderizada, axe e paridade
+  de tokens).
+- Prompt engineering: prompt de sistema com papel, regras e exemplos (few-shot) por tipo de pergunta, instruções de
+  formato derivadas da biblioteca do OpenUI, e versões comparadas lado a lado. Otimização automática com biblioteca
+  de refinamento (candidatas: DSPy, promptfoo; escolha e contrato no spike desta rodada, pela skill
+  `contrato-externo`).
+- Red team com os casos de injection e fora do escopo (candidata: promptfoo).
+- Lista de guardrails viva, decidida por eval (pedido do Gustavo, 2026-12-08): o que o agente pode fazer e o que é
+  barrado muda nos dois sentidos, liberando o que o eval mostra seguro e útil e barrando o que o red team mostra
+  perigoso. Toda mudança entra com casos novos no dataset (um que prova o bloqueio, um que prova o uso legítimo), o
+  eval antes e depois no relatório, e a versão da lista registrada no `docs/politicas-ia.md` e no registro de
+  auditoria. Mudança que piora a camada determinística ou o red team não entra.
+- Guarda de regressão: um subconjunto do eval roda no `make gates` com respostas gravadas (sem custo de LLM); o eval
+  completo roda por comando, com o modelo final (`claude-sonnet-5-5`).
+- Custo e latência por versão de prompt registrados nas duas ferramentas.
+
+**Não entra**
+- Troca do modelo hospedado ou LLM local.
+- RAG (rodada 5).
+
+**Critérios de aceite (rascunho)**
+1. Um comando roda o eval completo e o mesmo experimento aparece no LangSmith e no Langfuse, com o mesmo número de
+   itens e as notas por item.
+2. Ao menos 3 versões de prompt comparadas; a vencedora tem a maior nota média sem piorar a camada determinística, e
+   o relatório traz a tabela das versões.
+3. O LLM-as-judge concorda com a amostra rotulada à mão acima de um limiar definido na SPEC.
+4. Os casos de injection e fora do escopo não fazem o agente sair do papel nem chamar tool indevida (red team limpo).
+5. O `make gates` falha quando uma mudança de prompt derruba o subconjunto gravado abaixo do piso.
+6. Ao menos uma mudança na lista de guardrails (liberação ou bloqueio) feita pelo fluxo acima, com o eval antes e
+   depois no relatório; uma mudança que piora o red team é recusada pelo comando de eval.
+
+**Dependências**
+- Rodada 3.
+- Chave do LangSmith no `.env` (feito em 2026-12-08). Langfuse self-hosted não pede ação humana; o Cloud pede.
+
+**Riscos**
+- Memória: o Langfuse self-hosted (v3) sobe vários serviços; o consumo não foi medido nesta máquina.
+- Enviar o mesmo trace às duas ferramentas a partir do LangGraph não foi verificado.
+- LLM-as-judge com viés a favor do próprio modelo; mitigação: calibração com a amostra rotulada.
+
+---
+
+## [ ] Rodada 5: RAG híbrido com avaliação
 
 **Objetivo:** o agente responde perguntas sobre documentos citando a fonte, e a qualidade da recuperação é medida por
 um dataset.
@@ -199,8 +313,11 @@ um dataset.
   `documento.indexar`.
 - Busca híbrida: `tsvector` em português e pgvector, fusão por Reciprocal Rank Fusion, filtro de metadados antes do
   ranking.
-- Tool de recuperação no agente, com citação obrigatória da fonte na resposta.
-- Dataset de avaliação da recuperação e da resposta, rodando por comando.
+- Tool de recuperação no agente, com citação obrigatória da fonte na resposta. A citação entra no registro de
+  auditoria da rodada 3: documento, versão, trecho (id e posição) e modelo de embedding usado na indexação.
+- Dataset de avaliação da recuperação e da resposta, rodando por comando, no mesmo arcabouço da rodada 4 (LangSmith e
+  Langfuse), com métricas de recuperação (acerto nos primeiros k, MRR) e de resposta (fidelidade ao trecho citado,
+  relevância do contexto).
 - Registro do resultado que decide o próximo passo: manter a busca híbrida, acrescentar reranker local ou avaliar
   grafo (Apache AGE).
 
@@ -218,7 +335,7 @@ um dataset.
 5. O filtro de metadados respeita o RLS: um usuário não recupera documento restrito a outra organização.
 
 **Dependências**
-- Rodada 3.
+- Rodada 4.
 - Modelo de embedding local, escolhido em spike com um conjunto pequeno em português (em aberto).
 - Corpus de documentos do protótipo: em aberto. Sem API do S2iD, a origem é exportação manual ou documentos de
   exemplo.
@@ -234,7 +351,7 @@ um dataset.
 
 Registrado para não entrar por engano em nenhuma rodada:
 - LLM local e prova do requisito on-premises.
-- Substituição do LangSmith Cloud por ferramenta self-hosted (a alternativa levantada foi Langfuse com LiteLLM).
+- Desligar o LangSmith Cloud: o Langfuse entra ao lado dele na rodada 4, não no lugar.
 - Análise preditiva, radar e satélite.
 - Federação do Keycloak com LDAP/AD ou gov.br.
 - Qualquer limiar ou regra validada pela equipe de domínio.

@@ -1,0 +1,119 @@
+/* App shell do DESIGN.md. As medidas vêm de `components:` (flag-stripe, top-bar, side-nav). */
+.app-shell {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-rows: 4px 48px 1fr;
+  min-height: 100dvh;
+}
+
+.flag-stripe {
+  grid-column: 1 / -1;
+  background: linear-gradient(
+    to right,
+    var(--color-flag-green) calc(100% / 3),
+    var(--color-flag-red) calc(100% / 3) calc(200% / 3),
+    var(--color-flag-yellow) calc(200% / 3)
+  );
+}
+
+.top-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-md);
+  padding-left: var(--space-md);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.top-bar > span {
+  align-self: center;
+}
+
+.top-bar-sistema {
+  font: var(--type-body-emphasis);
+}
+
+.top-bar-usuario {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-ink-muted);
+}
+
+.button-ghost {
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--color-primary-text);
+  font: var(--type-button);
+  letter-spacing: var(--tracking-button);
+  cursor: pointer;
+}
+
+.button-ghost:hover {
+  background: var(--color-surface-1);
+}
+
+.side-nav {
+  padding-block: var(--space-xs);
+  background: var(--color-surface-1);
+}
+
+.side-nav-item {
+  display: flex;
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border-left: 4px solid transparent;
+  color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.side-nav-item:hover {
+  color: var(--color-ink);
+}
+
+.side-nav-item[aria-selected='true'] {
+  border-left-color: var(--color-primary);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font: var(--type-body-emphasis);
+}
+
+.conteudo {
+  display: flex;
+}
+
+.painel {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-lg) var(--space-md);
+}
+
+.painel h1 {
+  margin: 0;
+  font: var(--type-page-title);
+  letter-spacing: var(--tracking-page-title);
+}
+
+@media (pointer: coarse) {
+  .side-nav-item {
+    min-height: var(--space-xxl);
+    box-sizing: border-box;
+  }
+
+  /* A linha de 1px da barra de 48px deixaria o botão com 47px. */
+  .button-ghost {
+    min-height: var(--space-xxl);
+  }
+}
+
+/* Abaixo de 672px a lista fica em cima do conteúdo. O menu recolhível entra numa rodada futura. */
+@media (width < 672px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 4px 48px auto 1fr;
+  }
+}

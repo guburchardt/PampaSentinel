@@ -1,0 +1,191 @@
+/* Login do PampaSentinel (DESIGN.md) sobre o keycloak.v2 (PatternFly 5). Cor, espaço e tipografia só pelas
+   variáveis do tokens.css, que é cópia do front: temaKeycloak.test.ts compara os dois. */
+
+/* Fonte servida pelo próprio sistema, como no app. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+}
+
+:root {
+  --pf-v5-global--FontFamily--text: var(--font-sans);
+  --pf-v5-global--FontFamily--heading: var(--font-sans);
+  --pf-v5-global--primary-color--100: var(--color-primary);
+  --pf-v5-global--primary-color--200: var(--color-primary-hover);
+  --pf-v5-global--active-color--100: var(--color-primary);
+  --pf-v5-global--link--Color: var(--color-primary-text);
+  --pf-v5-global--link--Color--hover: var(--color-primary-pressed);
+  --pf-v5-global--danger-color--100: var(--color-semantic-error);
+  --pf-v5-global--Color--100: var(--color-ink);
+  --pf-v5-global--Color--200: var(--color-ink-muted);
+  --pf-v5-global--BorderRadius--sm: var(--radius-none);
+}
+
+.login-pf body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font: var(--type-body-sm);
+  letter-spacing: var(--tracking-body-sm);
+}
+
+/* flag-stripe: 4 px, sempre visível. */
+.login-pf body::before {
+  content: '';
+  position: fixed;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--color-flag-green) calc(100% / 3),
+    var(--color-flag-red) calc(100% / 3) calc(200% / 3),
+    var(--color-flag-yellow) calc(200% / 3)
+  );
+}
+
+/* O tema pai fixa 34rem, mais largo que um celular. */
+.pf-v5-c-login__container {
+  grid-template-columns: minmax(0, 34rem);
+}
+
+/* O tema pai pinta o nome de branco com !important, para o fundo escuro dele. */
+#kc-header-wrapper {
+  color: var(--color-ink) !important;
+  font: var(--type-headline);
+  letter-spacing: var(--tracking-headline);
+  text-transform: none;
+}
+
+.pf-v5-c-login__main {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-none);
+  background: var(--color-canvas);
+  box-shadow: none;
+}
+
+.pf-v5-c-login__main-header {
+  border-top: 0;
+}
+
+#kc-page-title {
+  font: var(--type-section-title);
+  letter-spacing: var(--tracking-section-title);
+}
+
+.pf-v5-c-form__label {
+  color: var(--color-ink-muted);
+  font: var(--type-caption);
+  letter-spacing: var(--tracking-caption);
+}
+
+.pf-v5-c-form__label-text {
+  font-weight: inherit;
+}
+
+/* text-input: fundo surface-1 e só a linha de baixo. O foco e o erro do PatternFly já a engrossam para 2 px. */
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: var(--color-surface-1);
+  --pf-v5-c-form-control--before--BorderTopColor: transparent;
+  --pf-v5-c-form-control--before--BorderRightColor: transparent;
+  --pf-v5-c-form-control--before--BorderLeftColor: transparent;
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--color-ink-subtle);
+  --pf-v5-c-form-control--hover--after--BorderBottomColor: var(--color-primary);
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--color-primary);
+  --pf-v5-c-form-control--PaddingTop: 11px;
+  --pf-v5-c-form-control--PaddingBottom: 11px;
+  --pf-v5-c-form-control--inset--base: var(--space-md);
+}
+
+.pf-v5-c-form-control > input {
+  font: var(--type-body-sm);
+  letter-spacing: var(--tracking-body-sm);
+}
+
+/* Ícone de erro no meio do campo: o padding do PatternFly não acompanha o do text-input. */
+.pf-v5-c-form-control__utilities {
+  align-self: stretch;
+  align-items: center;
+}
+
+.pf-v5-c-form-control__icon {
+  padding-top: 0;
+}
+
+.kc-feedback-text {
+  color: var(--color-semantic-error);
+}
+
+/* Olho da senha: mesma superfície e linha do campo ao lado. */
+.pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: var(--color-surface-1);
+  --pf-v5-c-button--m-control--hover--BackgroundColor: var(--color-surface-1);
+  --pf-v5-c-button--m-control--focus--BackgroundColor: var(--color-surface-1);
+  --pf-v5-c-button--m-control--active--BackgroundColor: var(--color-surface-1);
+  --pf-v5-c-button--m-control--after--BorderTopColor: transparent;
+  --pf-v5-c-button--m-control--after--BorderRightColor: transparent;
+  --pf-v5-c-button--m-control--after--BorderLeftColor: transparent;
+  --pf-v5-c-button--m-control--after--BorderBottomColor: var(--color-ink-subtle);
+}
+
+/* Confirmação de saída: o keycloak.v2 deixa o botão colado na pergunta. */
+#kc-logout-confirm .instruction {
+  margin-bottom: var(--space-lg);
+}
+
+.pf-v5-c-button {
+  --pf-v5-c-button--BorderRadius: var(--radius-none);
+  font: var(--type-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--color-primary);
+  --pf-v5-c-button--m-primary--Color: var(--color-on-primary);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--color-primary-hover);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--color-primary-hover);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--color-primary-pressed);
+  padding: var(--space-sm) var(--space-md);
+}
+
+/* Link de volta ao app, separado do botão e da mensagem acima dele. */
+#kc-info-message a,
+#backToApplication {
+  display: inline-flex;
+  align-items: center;
+}
+
+#kc-logout-confirm #kc-info-message a,
+#backToApplication {
+  margin-top: var(--space-lg);
+}
+
+/* Foco visível pelo teclado (DESIGN.md, elevação 3). Fora do botão, para não sumir no verde. */
+.login-pf :focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.login-pf .pf-v5-c-form-control > input:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .pf-v5-c-form-control > input,
+  .pf-v5-c-button {
+    min-height: 48px;
+  }
+
+  #kc-info-message a,
+  #backToApplication {
+    min-height: 48px;
+  }
+}

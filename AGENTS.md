@@ -140,6 +140,8 @@ prevalece sobre a role do Maestro e sobre o resto deste arquivo onde houver dife
   `~/.claude/skills/kit-maestri/PRESETS.md`). O Maestro recruta com
   `maestri recruit "<Nome>" --preset "<preset>" --role "<role>"` (tabela na role dele). Núcleo deste projeto: Backend, Frontend, QA, Revisor e Segurança.
   Portais, que o Maestro liga ao Frontend e ao QA: `http://localhost:5173` (app em dev).
+- Juiz: sim (decisão do Gustavo em 2026-12-09, valendo já no Gate 3 da rodada 1). O Juiz roda no preset GPT Astra
+  high; cada faixa leva a PROVA do QA e o julgamento do Juiz antes do Gate 3 (modelos em `docs/specs/MODELOS.md`).
 - Notas: SPEC (neste projeto não é travada), DECISÕES e RELATÓRIOS (corrente dos recrutas); QUADRO, PARA_GUSTAVO
   (`PARA_GUSTAVO.md`) e PERGUNTAS DE PRODUTO, só do Maestro. Modelos em `docs/specs/MODELOS.md`. CLI: `maestri list`
   primeiro; `note read` por seção; `note edit`, nunca `note write` em nota com conteúdo.
@@ -156,8 +158,8 @@ prevalece sobre a role do Maestro e sobre o resto deste arquivo onde houver dife
 - Decisões novas: registro oficial no `decisoes.md` do second brain (decisão, porquê e alternativas), continuando a
   série D. O contrato fica em `docs/contratos.md`. Nada de série ADR nem `docs/adr/`.
 - Fechamento da rodada (Maestro), nesta ordem (os comandos estão na role do Maestro):
-  1. Arquive as notas SPEC, DECISÕES, RELATÓRIOS e QUADRO em `docs/specs/AAAA-MM-DD-<feature>.md`, `…-decisoes.md`,
-     `…-relatorios.md` e `…-quadro.md`.
+  1. Arquive as notas SPEC, DECISÕES, RELATÓRIOS, QUADRO e PERGUNTAS DE PRODUTO em
+     `docs/specs/AAAA-MM-DD-<feature>.md`, `…-decisoes.md`, `…-relatorios.md`, `…-quadro.md` e `…-perguntas.md`.
   2. Consolide, a partir das DECISÕES E RISCOS das ENTREGAs, as decisões no `decisoes.md` do second brain e os bugs no
      `bugs.md`; o contrato vai para `docs/contratos.md`, com o número da decisão. A narrativa (`progresso.md`, `hot.md`,
      `memory.md`) é do documentador automático.
@@ -168,7 +170,7 @@ prevalece sobre a role do Maestro e sobre o resto deste arquivo onde houver dife
   6. As notas recomeçam de `docs/specs/MODELOS.md` (`note write`, com o conteúdo já arquivado). Depois, o passo 3 do
      ciclo da seção "Modo autônomo".
 - Abertura da rodada (Maestro): confira que o fechamento anterior está completo; a SPEC nova parte do modelo, na nota,
-  com o Analista nos exemplos; o Gate 1 segue a seção "Modo autônomo".
+  com os critérios e os exemplos escritos pelo Analista; o Gate 1 segue a seção "Modo autônomo".
 
 ## Autonomia
 O Maestro decide sozinho, sem esperar o Gustavo:

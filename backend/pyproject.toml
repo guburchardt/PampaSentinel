@@ -1,0 +1,171 @@
+[project]
+name = "pampasentinel-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aio-pika==10.2.3",
+    "alembic==1.20.1",
+    "fastapi==0.165.2",
+    "opentelemetry-api==1.46.1",
+    "opentelemetry-exporter-otlp-proto-http==1.46.1",
+    "opentelemetry-instrumentation-fastapi==0.67b1",
+    "opentelemetry-instrumentation-logging==0.67b1",
+    "opentelemetry-sdk==1.46.1",
+    "psycopg-pool==3.3.3",
+    "psycopg[binary]==3.3.9",
+    "pydantic-settings==2.16.4",
+    "pyjwt[crypto]==2.15.1",
+    "redis==8.2.0",
+    "structlog==26.1.0",
+    "uvicorn==0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "deptry==0.25.1",
+    "httpx==0.29.0",
+    "import-linter==2.17",
+    "mypy==2.4.1",
+    "pip-audit==2.10.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "vulture==2.16",
+]
+
+[tool.uv]
+package = false
+# Quarentena de versão recém-publicada (D26). As isenções abaixo são as versões fixadas que ainda não
+# tinham 7 dias: cada data admite só até o envio daquela versão, nunca uma mais nova.
+# Prazo: 2026-12-14T13:57Z. Depois disso, apagar a tabela de isenções e rodar `uv lock`.
+exclude-newer = "7 days"
+
+[tool.uv.exclude-newer-package]
+cryptography = "2026-12-04T04:11:00Z"
+fastapi = "2026-12-05T12:54:00Z"
+filelock = "2026-12-04T18:21:00Z"
+idna = "2026-12-04T01:42:00Z"
+opentelemetry-api = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-http-transport = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-otlp-common = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-otlp-proto-common = "2026-12-04T21:27:00Z"
+opentelemetry-exporter-otlp-proto-http = "2026-12-04T21:27:00Z"
+opentelemetry-instrumentation = "2026-12-04T21:32:00Z"
+opentelemetry-instrumentation-asgi = "2026-12-04T21:32:00Z"
+opentelemetry-instrumentation-fastapi = "2026-12-04T21:33:00Z"
+opentelemetry-instrumentation-logging = "2026-12-04T21:33:00Z"
+opentelemetry-proto = "2026-12-04T21:27:00Z"
+opentelemetry-sdk = "2026-12-04T21:27:00Z"
+opentelemetry-semantic-conventions = "2026-12-04T21:27:00Z"
+opentelemetry-util-http = "2026-12-04T21:33:00Z"
+pydantic-settings = "2026-12-03T10:50:00Z"
+sqlalchemy = "2026-12-04T23:17:00Z"
+uvicorn = "2026-12-07T13:57:00Z"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "--import-mode=importlib --strict-markers"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+# worker, scheduler e API rodam como processo nos testes
+patch = ["subprocess"]
+
+# Piso de cobertura de ramos (%) por pacote de app/, conferido por scripts/piso_cobertura.py
+[tool.pampasentinel.cobertura]
+alertas = 80
+assistente = 80
+conhecimento = 80
+dados = 80
+identidade = 90
+ingestao = 80
+plataforma = 90
+
+[tool.vulture]
+paths = ["app", "scripts"]
+min_confidence = 60
+# usados pelo framework (decorator, config, serialização da resposta), não por chamada no código;
+# criar_pool e transacao ganham o primeiro consumidor na rodada 2
+# db_admin_senha é lida por migrations/env.py, fora dos caminhos do vulture
+# extract, inject, fields, carrier, getter e setter: interface do TextMapPropagator em plataforma/telemetria.py,
+# chamada pelo OpenTelemetry (SemPropagacaoDeEntrada), nunca pelo nosso código
+ignore_decorators = ["@app.get", "@router.get"]
+ignore_names = ["model_config", "handlers", "organizacao_id", "criar_pool", "transacao", "db_admin_senha",
+    "extract", "inject", "fields", "carrier", "getter", "setter"]
+
+[tool.deptry]
+known_first_party = ["app", "scripts"]
+
+[tool.deptry.per_rule_ignores]
+# servidor ASGI: roda pela linha de comando, ninguém importa
+DEP002 = ["uvicorn"]
+# vêm com o FastAPI: o 404 e o 405 do roteador são a HTTPException do Starlette; Field é do Pydantic
+# o SQLAlchemy vem com o Alembic e só o env.py o usa
+DEP003 = ["pydantic", "sqlalchemy", "starlette"]
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "camadas"
+name = "Camadas dos contextos hexagonais"
+type = "layers"
+layers = ["api", "infrastructure", "application", "domain"]
+containers = ["app.ingestao", "app.alertas", "app.assistente"]
+
+[[tool.importlinter.contracts]]
+id = "nucleo-sem-adaptador"
+name = "domain e application sem plataforma nem biblioteca de borda"
+type = "forbidden"
+source_modules = [
+    "app.ingestao.domain",
+    "app.ingestao.application",
+    "app.alertas.domain",
+    "app.alertas.application",
+    "app.assistente.domain",
+    "app.assistente.application",
+]
+forbidden_modules = ["app.plataforma", "fastapi", "psycopg", "aio_pika", "redis"]
+
+[[tool.importlinter.contracts]]
+id = "contextos-independentes"
+name = "Contextos com schema não se importam"
+type = "independence"
+modules = ["app.ingestao", "app.dados", "app.alertas", "app.conhecimento", "app.assistente"]
+
+[[tool.importlinter.contracts]]
+id = "fachada-identidade"
+name = "De identidade, os contextos importam só a fachada"
+type = "forbidden"
+source_modules = ["app.ingestao", "app.dados", "app.alertas", "app.conhecimento", "app.assistente"]
+forbidden_modules = ["app.identidade.*"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "plataforma-sem-contexto"
+name = "plataforma não importa contexto"
+type = "forbidden"
+source_modules = ["app.plataforma"]
+forbidden_modules = [
+    "app.ingestao",
+    "app.dados",
+    "app.alertas",
+    "app.conhecimento",
+    "app.assistente",
+    "app.identidade",
+]

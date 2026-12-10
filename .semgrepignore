@@ -1,0 +1,1 @@
+# Substitui a lista padrão do semgrep, que deixaria tests/ de fora. Hoje nada é excluído.

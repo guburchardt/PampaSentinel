@@ -1,5 +1,5 @@
 # SPEC
-Escrita: Maestro (com o Analista nos exemplos). O Gustavo trava a nota depois do Gate 1.
+Escrita: Maestro (os critérios e os exemplos vêm do Analista). O Gustavo trava a nota depois do Gate 1.
 Feature: <projeto ou feature> · Status: RASCUNHO | APROVADA 🔒
 
 ## Objetivo
@@ -11,10 +11,12 @@ O problema e o resultado esperado, em 2 a 4 linhas.
 - Dentro:
 - Fora:
 
+Prova por exemplo: sim
+
 ## Critérios de aceite
 - [ ] CA-1 — Dado …, quando …, então …
-  - Exemplos (aprovados pelo Gustavo): <entrada> → <resultado esperado, com números>
-  - Cenário adversarial: <o que um usuário real faria de estranho> → <resultado esperado>
+  - Exemplo E1 — <entrada> → <resultado observável, com os números quando se aplicarem> · Prova: API
+  - Adversarial A1 — <situação de borda> → <resultado observável> · Prova: Tela
   - Artefato final: <arquivo ou tela que o usuário recebe> · conferido por: <como>
 
 ## Requisitos não funcionais

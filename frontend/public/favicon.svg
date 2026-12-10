@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Monograma PS no verde de ação (primary do DESIGN.md), em traços retos para ler em 16 px. -->
+  <rect width="32" height="32" fill="#007A2E"/>
+  <path d="M6.75 25V8.75h6.5V16h-6.5M27 8.75h-8.25V16h6.5v7.25H17" fill="none" stroke="#ffffff" stroke-width="3.5"/>
+</svg>
